@@ -1,36 +1,66 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# My SEO Platform
 
-## Getting Started
+Production-focused SEO platform scaffold built with Next.js App Router.
 
-First, run the development server:
+## Implemented Modules
+
+- Single URL SEO audit engine with 27+ checks and weighted scoring
+- Bulk scan and compare APIs
+- AI Suite API (AEO/GEO/PSEO + fallback model)
+- Pricing and entitlement layer (mock checkout + Dodo webhook consumer)
+- Shareable reports and export links (R2-ready)
+- Utility tool workspace for all planned tool routes
+- Security headers and API rate limiting middleware
+- Convex schema scaffold for production persistence wiring
+
+## Stack
+
+- Next.js 16 + TypeScript
+- Better Auth route wiring (`/api/auth/[...all]`)
+- Convex schema scaffold (`/convex/schema.ts`)
+- Dodo webhook handler (`/api/webhooks/dodo`)
+- Cloudflare R2 adapter (`lib/storage/r2.ts`)
+- OpenAI Responses API integration (`lib/ai/engine.ts`)
+
+## Local Development
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
+bun install
 bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Environment Variables
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Copy `.env.example` values below into your local `.env.local`:
 
-## Learn More
+- `NEXT_PUBLIC_APP_URL=http://localhost:3000`
+- `GOOGLE_PAGESPEED_API_KEY=`
+- `OPENAI_API_KEY=`
+- `BILLING_MODE=mock`
+- `DODO_WEBHOOK_SECRET=`
+- `DODO_PRO_PRODUCT_ID=`
+- `DODO_AI_PRODUCT_ID=`
+- `R2_ACCOUNT_ID=`
+- `R2_ACCESS_KEY_ID=`
+- `R2_SECRET_ACCESS_KEY=`
+- `R2_BUCKET=`
+- `R2_REGION=auto`
+- `R2_PUBLIC_BASE_URL=`
 
-To learn more about Next.js, take a look at the following resources:
+## Route Coverage
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `/` scanner landing page
+- `/results/[scanId]`
+- `/dashboard`
+- `/pricing`, `/privacy`, `/terms`
+- `/settings/account`, `/settings/billing`
+- `/share/[token]`
+- `/bulk`, `/compare`, `/schema`, `/serp`, `/vitals`, `/robots-txt`, `/open-graph`, `/meta-tags`, `/hreflang`, `/keyword-density`, `/redirects`, `/sitemap-generator`, `/disavow-generator`, `/word-counter`, `/utm-builder`, `/seo-checklist`, `/ai-suite`
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Important Notes
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Billing checkout uses mock mode unless you wire Dodo live checkout endpoint details.
+- Better Auth and Convex are scaffolded; persistence migration from in-memory store to Convex is the next production step.
+- Report/share/export storage is in-memory by default and upgrades automatically to R2 when env vars are set.

@@ -1,0 +1,119 @@
+export type PlanTier = "FREE" | "PRO" | "AI";
+export type ScanStatus = "QUEUED" | "RUNNING" | "COMPLETED" | "PARTIAL" | "FAILED";
+export type Severity = "CRITICAL" | "WARNING" | "GOOD";
+
+export type CheckCategory =
+  | "meta"
+  | "content"
+  | "technical"
+  | "performance"
+  | "accessibility"
+  | "social";
+
+export interface CheckResult {
+  key: string;
+  category: CheckCategory;
+  severity: Severity;
+  scoreImpact: number;
+  title: string;
+  description: string;
+  recommendation: string;
+  evidence?: string[];
+}
+
+export interface AuditSummary {
+  critical: number;
+  warnings: number;
+  passed: number;
+}
+
+export interface AuditReport {
+  scanId: string;
+  userId: string;
+  url: string;
+  normalizedUrl: string;
+  overallScore: number;
+  completedAt: number;
+  status: ScanStatus;
+  checks: CheckResult[];
+  categoryScores: Record<CheckCategory, number>;
+  summary: AuditSummary;
+  crawlMeta: {
+    responseMs: number;
+    statusCode: number;
+    contentType: string;
+  };
+}
+
+export interface UsageState {
+  userId: string;
+  tier: PlanTier;
+  scansUsedThisMonth: number;
+  bulkRunsUsedThisMonth: number;
+  aiCreditsUsedThisMonth: number;
+  periodKey: string;
+}
+
+export interface AISuiteResult {
+  scanId: string;
+  aeoScore: number;
+  geoScore: number;
+  pseoScore: number;
+  aiVisibilityScore: number;
+  recommendations: string[];
+  citationsLikelihood: "LOW" | "MEDIUM" | "HIGH";
+  model: string;
+  generatedAt: number;
+}
+
+export interface UserProfile {
+  id: string;
+  email?: string;
+  name?: string;
+  locale: string;
+  plan: PlanTier;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SubscriptionRecord {
+  userId: string;
+  provider: "dodo";
+  customerId: string;
+  subscriptionId: string;
+  status: "active" | "trialing" | "past_due" | "canceled" | "incomplete";
+  plan: PlanTier;
+  currentPeriodStart: number;
+  currentPeriodEnd: number;
+  updatedAt: number;
+}
+
+export interface ExportArtifact {
+  id: string;
+  userId: string;
+  scanId: string;
+  format: "md" | "json";
+  r2Key?: string;
+  body?: string;
+  expiresAt: number;
+  createdAt: number;
+}
+
+export interface ShareTokenRecord {
+  token: string;
+  scanId: string;
+  userId: string;
+  createdAt: number;
+  expiresAt?: number;
+}
+
+export interface WebhookAuditEvent {
+  id: string;
+  provider: "dodo";
+  eventType: string;
+  rawPayload: string;
+  signatureValid: boolean;
+  processed: boolean;
+  createdAt: number;
+  error?: string;
+}
