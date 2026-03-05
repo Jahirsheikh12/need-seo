@@ -19,6 +19,7 @@ Production-focused SEO platform scaffold built with Next.js App Router.
 - Next.js 16 + TypeScript
 - Better Auth route wiring + UI flows (`/api/auth/[...all]`, `/sign-in`, `/sign-up`)
 - Convex-backed persistence with fallback store (`/lib/store.ts`, `/convex/*.ts`)
+- Better Auth persistent adapter over Convex (`/lib/auth-convex-adapter.ts`, `/convex/authRecords.ts`)
 - Dodo webhook handler (`/api/webhooks/dodo`)
 - Cloudflare R2 adapter (`lib/storage/r2.ts`)
 - OpenAI Responses API integration (`lib/ai/engine.ts`)
@@ -71,5 +72,6 @@ Copy `.env.example` values below into your local `.env.local`:
 
 - Billing checkout uses mock mode by default, and live Dodo checkout when `BILLING_MODE` is not `mock` and Dodo keys are configured.
 - `/dashboard` and `/settings/*` require a valid Better Auth session.
+- Auth users/sessions/accounts/verifications persist in Convex when `CONVEX_URL` (or `NEXT_PUBLIC_CONVEX_URL`) is configured; otherwise Better Auth falls back to in-memory mode.
 - Persistence automatically uses Convex when `CONVEX_URL` or `NEXT_PUBLIC_CONVEX_URL` is set.
 - Report/share/export storage is in-memory by default and upgrades automatically to R2 when env vars are set.

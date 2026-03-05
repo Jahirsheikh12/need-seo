@@ -1,25 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 
-type Bucket = { count: number; resetAt: number };
-
-declare global {
-  var __apiRateBuckets: Map<string, Bucket> | undefined;
-}
-
-const WINDOW_MS = 60_000;
-const LIMIT = 60;
-
-function buckets(): Map<string, Bucket> {
-  if (!global.__apiRateBuckets) {
-    global.__apiRateBuckets = new Map<string, Bucket>();
-  }
-  return global.__apiRateBuckets;
-}
-
-function getClientIp(request: NextRequest): string {
-  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-}
-
 function applySecurityHeaders(response: NextResponse): NextResponse {
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set("X-Content-Type-Options", "nosniff");
@@ -44,7 +24,6 @@ function applySecurityHeaders(response: NextResponse): NextResponse {
 
 export function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
-  const isRateLimitedPath = ["/api/scan", "/api/bulk-scan", "/api/compare", "/api/ai-suite"].includes(path);
   const isProtectedPath = path === "/dashboard" || path.startsWith("/settings");
 
   if (isProtectedPath) {
@@ -55,30 +34,6 @@ export function proxy(request: NextRequest) {
       redirectUrl.pathname = "/sign-in";
       redirectUrl.searchParams.set("next", `${path}${request.nextUrl.search}`);
       return applySecurityHeaders(NextResponse.redirect(redirectUrl));
-    }
-  }
-
-  if (isRateLimitedPath) {
-    const key = `${getClientIp(request)}:${path}`;
-    const now = Date.now();
-    const bucket = buckets().get(key);
-
-    if (!bucket || bucket.resetAt < now) {
-      buckets().set(key, { count: 1, resetAt: now + WINDOW_MS });
-    } else if (bucket.count >= LIMIT) {
-      const retryAfter = Math.ceil((bucket.resetAt - now) / 1000);
-      const response = NextResponse.json(
-        {
-          error: "Too many requests, please retry shortly",
-          retryAfter,
-        },
-        { status: 429 },
-      );
-      response.headers.set("Retry-After", String(retryAfter));
-      return applySecurityHeaders(response);
-    } else {
-      bucket.count += 1;
-      buckets().set(key, bucket);
     }
   }
 

@@ -1,10 +1,10 @@
 import { betterAuth } from "better-auth";
 import { toNextJsHandler } from "better-auth/next-js";
+import { convexAuthAdapter } from "@/lib/auth-convex-adapter";
+import { env } from "@/lib/env";
 
-// Better Auth is configured in stateless mode for local development.
-// Replace with Convex-backed persistence in production wiring.
 export const auth = betterAuth({
-  baseURL: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
+  baseURL: env.appUrl,
   basePath: "/api/auth",
   secret:
     process.env.BETTER_AUTH_SECRET ??
@@ -12,7 +12,8 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
   },
-  trustedOrigins: [process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"],
+  trustedOrigins: [env.appUrl],
+  ...(env.convexUrl ? { database: convexAuthAdapter } : {}),
 });
 
 export const authHandlers = toNextJsHandler(auth);

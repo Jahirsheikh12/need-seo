@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PLAN_LIMITS } from "@/lib/plans";
+import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { runAudit } from "@/lib/seo/engine";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
 import { getOrCreateUser, saveScan } from "@/lib/store";
@@ -13,6 +14,19 @@ export async function POST(request: NextRequest) {
 
   const identity = await resolveRequestIdentity(request);
   const userId = identity.userId;
+
+  const rateGate = await enforceRouteRateLimit({
+    request,
+    route: "/api/compare",
+    policy: { limit: 10, windowMs: 60_000, cooldownMs: 120_000 },
+    userId: identity.shouldSetAnonymousCookie ? undefined : userId,
+  });
+  if (!rateGate.ok) {
+    const denied = createRateLimitExceededResponse("/api/compare", rateGate.headers);
+    setAnonymousIdentityCookie(denied, identity);
+    return denied;
+  }
+
   const user = await getOrCreateUser(userId);
   const targetUrls = urls.slice(0, PLAN_LIMITS[user.plan].compareMaxUrls);
 
@@ -40,6 +54,7 @@ export async function POST(request: NextRequest) {
     })),
   });
 
+  applyRateLimitHeaders(response, rateGate.headers);
   setAnonymousIdentityCookie(response, identity);
 
   return response;

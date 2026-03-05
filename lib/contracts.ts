@@ -117,3 +117,16 @@ export interface WebhookAuditEvent {
   createdAt: number;
   error?: string;
 }
+
+export interface RateLimitAuditEvent {
+  id: string;
+  route: string;
+  key: string;
+  reason: string;
+  blocked: boolean;
+  createdAt: number;
+  retryAfterSeconds?: number;
+  ip?: string;
+  userId?: string;
+  userAgent?: string;
+}

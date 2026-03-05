@@ -81,4 +81,30 @@ export default defineSchema({
     createdAt: v.number(),
     error: v.optional(v.string()),
   }).index("by_event_id", ["eventId"]),
+
+  rate_limit_events: defineTable({
+    eventId: v.string(),
+    route: v.string(),
+    key: v.string(),
+    reason: v.string(),
+    blocked: v.boolean(),
+    createdAt: v.number(),
+    retryAfterSeconds: v.optional(v.number()),
+    ip: v.optional(v.string()),
+    userId: v.optional(v.string()),
+    userAgent: v.optional(v.string()),
+  })
+    .index("by_event_id", ["eventId"])
+    .index("by_route", ["route"])
+    .index("by_created_at", ["createdAt"]),
+
+  auth_records: defineTable({
+    model: v.string(),
+    entityId: v.string(),
+    payload: v.any(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_model", ["model"])
+    .index("by_model_entity", ["model", "entityId"]),
 });

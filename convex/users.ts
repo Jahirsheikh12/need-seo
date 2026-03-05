@@ -1,4 +1,4 @@
-import { mutationGeneric } from "convex/server";
+import { mutationGeneric, queryGeneric } from "convex/server";
 
 export const getOrCreateUser = mutationGeneric(async (ctx, args: {
   userId: string;
@@ -86,4 +86,17 @@ export const updatePlan = mutationGeneric(async (ctx, args: {
     createdAt: row.createdAt,
     updatedAt: now,
   };
+});
+
+export const listAll = queryGeneric(async (ctx) => {
+  const rows = await ctx.db.query("users").collect();
+  return rows.map((row) => ({
+    id: row.externalId,
+    email: row.email,
+    name: row.name,
+    locale: row.locale,
+    plan: row.plan,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }));
 });

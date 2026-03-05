@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { ConvexHttpClient } from "convex/browser";
+import { api } from "@/convex/_generated/api";
 import type {
   AISuiteResult,
   AuditReport,
   ExportArtifact,
+  RateLimitAuditEvent,
   ShareTokenRecord,
   SubscriptionRecord,
   UserProfile,
@@ -22,6 +24,7 @@ type DbState = {
   shareTokens: Map<string, ShareTokenRecord>;
   exports: Map<string, ExportArtifact>;
   webhookEvents: Map<string, WebhookAuditEvent>;
+  rateLimitEvents: Map<string, RateLimitAuditEvent>;
 };
 
 declare global {
@@ -51,11 +54,52 @@ function getConvexClient(): ConvexHttpClient {
 
 async function convexFunction<T>(name: string, args: unknown): Promise<T> {
   const client = getConvexClient();
-  return (await (client as unknown as { function: (path: string, componentPath: string | undefined, args: unknown) => Promise<unknown> }).function(
-    name,
-    undefined,
-    args,
-  )) as T;
+  switch (name) {
+    case "users:getOrCreateUser":
+      return (await client.mutation(api.users.getOrCreateUser, args as never)) as T;
+    case "users:updatePlan":
+      return (await client.mutation(api.users.updatePlan, args as never)) as T;
+    case "users:listAll":
+      return (await client.query(api.users.listAll, args as never)) as T;
+    case "usage:getByUser":
+      return (await client.query(api.usage.getByUser, args as never)) as T;
+    case "usage:upsert":
+      return (await client.mutation(api.usage.upsert, args as never)) as T;
+    case "scans:save":
+      return (await client.mutation(api.scans.save, args as never)) as T;
+    case "scans:getByScanId":
+      return (await client.query(api.scans.getByScanId, args as never)) as T;
+    case "scans:listByUser":
+      return (await client.query(api.scans.listByUser, args as never)) as T;
+    case "aiResults:save":
+      return (await client.mutation(api.aiResults.save, args as never)) as T;
+    case "aiResults:getByScanId":
+      return (await client.query(api.aiResults.getByScanId, args as never)) as T;
+    case "shares:save":
+      return (await client.mutation(api.shares.save, args as never)) as T;
+    case "shares:getByToken":
+      return (await client.query(api.shares.getByToken, args as never)) as T;
+    case "exports:save":
+      return (await client.mutation(api.exports.save, args as never)) as T;
+    case "exports:getByExportId":
+      return (await client.query(api.exports.getByExportId, args as never)) as T;
+    case "webhooks:saveEvent":
+      return (await client.mutation(api.webhooks.saveEvent, args as never)) as T;
+    case "webhooks:getEventByEventId":
+      return (await client.query(api.webhooks.getEventByEventId, args as never)) as T;
+    case "webhooks:upsertSubscription":
+      return (await client.mutation(api.webhooks.upsertSubscription, args as never)) as T;
+    case "subscriptions:getByUser":
+      return (await client.query(api.subscriptions.getByUser, args as never)) as T;
+    case "subscriptions:listAll":
+      return (await client.query(api.subscriptions.listAll, args as never)) as T;
+    case "rateLimits:saveEvent":
+      return (await client.mutation(api.rateLimits.saveEvent, args as never)) as T;
+    case "rateLimits:listRecent":
+      return (await client.query(api.rateLimits.listRecent, args as never)) as T;
+    default:
+      throw new Error(`Unsupported Convex function: ${name}`);
+  }
 }
 
 function createState(): DbState {
@@ -68,6 +112,7 @@ function createState(): DbState {
     shareTokens: new Map(),
     exports: new Map(),
     webhookEvents: new Map(),
+    rateLimitEvents: new Map(),
   };
 }
 
@@ -116,6 +161,14 @@ export async function updateUserPlan(userId: string, plan: UserProfile["plan"]):
   }
 
   return updated;
+}
+
+export async function listUsers(): Promise<UserProfile[]> {
+  if (useConvex) {
+    return await convexFunction<UserProfile[]>("users:listAll", {});
+  }
+
+  return Array.from(db().users.values());
 }
 
 export async function getUsage(userId: string): Promise<UsageState> {
@@ -287,6 +340,15 @@ export async function saveWebhookEvent(event: WebhookAuditEvent): Promise<void> 
   db().webhookEvents.set(event.id, event);
 }
 
+export async function getWebhookEventById(eventId: string): Promise<WebhookAuditEvent | undefined> {
+  if (useConvex) {
+    const event = await convexFunction<WebhookAuditEvent | null>("webhooks:getEventByEventId", { eventId });
+    return event ?? undefined;
+  }
+
+  return db().webhookEvents.get(eventId);
+}
+
 export async function upsertSubscription(subscription: SubscriptionRecord): Promise<void> {
   if (useConvex) {
     await convexFunction("webhooks:upsertSubscription", subscription);
@@ -294,4 +356,55 @@ export async function upsertSubscription(subscription: SubscriptionRecord): Prom
   }
 
   db().subscriptions.set(subscription.subscriptionId, subscription);
+}
+
+export async function getLatestSubscriptionByUser(userId: string): Promise<SubscriptionRecord | undefined> {
+  if (useConvex) {
+    const subscription = await convexFunction<SubscriptionRecord | null>("subscriptions:getByUser", { userId });
+    return subscription ?? undefined;
+  }
+
+  const matches = Array.from(db().subscriptions.values())
+    .filter((subscription) => subscription.userId === userId)
+    .sort((left, right) => right.updatedAt - left.updatedAt);
+
+  return matches[0];
+}
+
+export async function listSubscriptions(): Promise<SubscriptionRecord[]> {
+  if (useConvex) {
+    return await convexFunction<SubscriptionRecord[]>("subscriptions:listAll", {});
+  }
+
+  return Array.from(db().subscriptions.values());
+}
+
+export async function saveRateLimitEvent(event: RateLimitAuditEvent): Promise<void> {
+  if (useConvex) {
+    await convexFunction("rateLimits:saveEvent", {
+      eventId: event.id,
+      route: event.route,
+      key: event.key,
+      reason: event.reason,
+      blocked: event.blocked,
+      createdAt: event.createdAt,
+      retryAfterSeconds: event.retryAfterSeconds,
+      ip: event.ip,
+      userId: event.userId,
+      userAgent: event.userAgent,
+    });
+    return;
+  }
+
+  db().rateLimitEvents.set(event.id, event);
+}
+
+export async function listRecentRateLimitEvents(limit = 50, route?: string): Promise<RateLimitAuditEvent[]> {
+  if (useConvex) {
+    return await convexFunction<RateLimitAuditEvent[]>("rateLimits:listRecent", { limit, route });
+  }
+
+  const rows = Array.from(db().rateLimitEvents.values());
+  const filtered = route ? rows.filter((row) => row.route === route) : rows;
+  return filtered.sort((left, right) => right.createdAt - left.createdAt).slice(0, Math.min(Math.max(limit, 1), 200));
 }

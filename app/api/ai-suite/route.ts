@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { resolveRequestIdentity } from "@/lib/request-identity";
+import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
+import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
 import { consumeFeature, canUseFeature, resetIfNeeded } from "@/lib/usage";
 import { generateAiSuite } from "@/lib/ai/engine";
 import { getAiResult, getOrCreateUser, getScan, getUsage, saveAiResult, setUsage } from "@/lib/store";
@@ -12,22 +13,44 @@ export async function POST(request: NextRequest) {
 
   const identity = await resolveRequestIdentity(request);
   const userId = identity.userId;
+
+  const rateGate = await enforceRouteRateLimit({
+    request,
+    route: "/api/ai-suite",
+    policy: { limit: 15, windowMs: 60_000, cooldownMs: 120_000 },
+    userId: identity.shouldSetAnonymousCookie ? undefined : userId,
+  });
+  if (!rateGate.ok) {
+    const denied = createRateLimitExceededResponse("/api/ai-suite", rateGate.headers);
+    setAnonymousIdentityCookie(denied, identity);
+    return denied;
+  }
+
   const user = await getOrCreateUser(userId);
 
   let usage = resetIfNeeded(await getUsage(userId), user.plan);
   const permission = canUseFeature(usage, "ai");
   if (!permission.ok) {
-    return NextResponse.json({ error: permission.reason, usage }, { status: 429 });
+    const denied = NextResponse.json({ error: permission.reason, usage }, { status: 429 });
+    applyRateLimitHeaders(denied, rateGate.headers);
+    setAnonymousIdentityCookie(denied, identity);
+    return denied;
   }
 
   const existing = await getAiResult(body.scanId);
   if (existing) {
-    return NextResponse.json({ result: existing, cached: true, usage });
+    const response = NextResponse.json({ result: existing, cached: true, usage });
+    applyRateLimitHeaders(response, rateGate.headers);
+    setAnonymousIdentityCookie(response, identity);
+    return response;
   }
 
   const scan = await getScan(body.scanId);
   if (!scan) {
-    return NextResponse.json({ error: "Scan not found" }, { status: 404 });
+    const notFound = NextResponse.json({ error: "Scan not found" }, { status: 404 });
+    applyRateLimitHeaders(notFound, rateGate.headers);
+    setAnonymousIdentityCookie(notFound, identity);
+    return notFound;
   }
 
   const result = await generateAiSuite(scan);
@@ -36,5 +59,8 @@ export async function POST(request: NextRequest) {
   usage = consumeFeature(usage, "ai");
   await setUsage(usage);
 
-  return NextResponse.json({ result, usage, cached: false });
+  const response = NextResponse.json({ result, usage, cached: false });
+  applyRateLimitHeaders(response, rateGate.headers);
+  setAnonymousIdentityCookie(response, identity);
+  return response;
 }

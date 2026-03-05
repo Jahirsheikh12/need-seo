@@ -1,9 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import { extractSubscriptionEvent, toWebhookAudit } from "@/lib/billing/dodo";
+import { reconcileUserEntitlement } from "@/lib/billing/reconciliation";
+import { extractSubscriptionEvent, getWebhookEventId, toWebhookAudit } from "@/lib/billing/dodo";
 import { getDodoClient } from "@/lib/billing/dodo-client";
-import { saveWebhookEvent, updateUserPlan, upsertSubscription } from "@/lib/store";
+import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
+import { getWebhookEventById, saveWebhookEvent, updateUserPlan, upsertSubscription } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
+  const rateGate = await enforceRouteRateLimit({
+    request,
+    route: "/api/webhooks/dodo",
+    policy: { limit: 180, windowMs: 60_000, cooldownMs: 120_000 },
+  });
+  if (!rateGate.ok) {
+    return createRateLimitExceededResponse("/api/webhooks/dodo", rateGate.headers);
+  }
+
   const raw = await request.text();
   const headers = Object.fromEntries(request.headers.entries());
 
@@ -18,16 +29,26 @@ export async function POST(request: NextRequest) {
     eventType = event.type;
   } catch (error) {
     signatureValid = false;
-    const audit = toWebhookAudit(raw, signatureValid, eventType);
+    const eventId = getWebhookEventId(raw, parsedEvent);
+    const audit = toWebhookAudit(raw, signatureValid, eventType, eventId);
     await saveWebhookEvent({
       ...audit,
       processed: false,
       error: error instanceof Error ? error.message : "Invalid signature",
     });
-    return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 });
+    return applyRateLimitHeaders(
+      NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 }),
+      rateGate.headers,
+    );
   }
 
-  const audit = toWebhookAudit(raw, signatureValid, eventType);
+  const eventId = getWebhookEventId(raw, parsedEvent);
+  const existing = await getWebhookEventById(eventId);
+  if (existing?.processed) {
+    return applyRateLimitHeaders(NextResponse.json({ ok: true, deduplicated: true }), rateGate.headers);
+  }
+
+  const audit = toWebhookAudit(raw, signatureValid, eventType, eventId);
 
   try {
     const extracted = parsedEvent ? extractSubscriptionEvent(parsedEvent) : {};
@@ -39,14 +60,21 @@ export async function POST(request: NextRequest) {
       await upsertSubscription(extracted.subscription);
     }
 
+    if (extracted.userId) {
+      await reconcileUserEntitlement(extracted.userId);
+    }
+
     await saveWebhookEvent({ ...audit, processed: true });
-    return NextResponse.json({ ok: true });
+    return applyRateLimitHeaders(NextResponse.json({ ok: true }), rateGate.headers);
   } catch (error) {
     await saveWebhookEvent({
       ...audit,
       processed: false,
       error: error instanceof Error ? error.message : "Processing failed",
     });
-    return NextResponse.json({ error: "Failed to process webhook" }, { status: 500 });
+    return applyRateLimitHeaders(
+      NextResponse.json({ error: "Failed to process webhook" }, { status: 500 }),
+      rateGate.headers,
+    );
   }
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PLAN_LIMITS } from "@/lib/plans";
+import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { runAudit } from "@/lib/seo/engine";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
 import { consumeFeature, canUseFeature, resetIfNeeded } from "@/lib/usage";
@@ -14,6 +15,19 @@ export async function POST(request: NextRequest) {
 
   const identity = await resolveRequestIdentity(request);
   const userId = identity.userId;
+
+  const rateGate = await enforceRouteRateLimit({
+    request,
+    route: "/api/bulk-scan",
+    policy: { limit: 8, windowMs: 60_000, cooldownMs: 180_000 },
+    userId: identity.shouldSetAnonymousCookie ? undefined : userId,
+  });
+  if (!rateGate.ok) {
+    const denied = createRateLimitExceededResponse("/api/bulk-scan", rateGate.headers);
+    setAnonymousIdentityCookie(denied, identity);
+    return denied;
+  }
+
   const user = await getOrCreateUser(userId);
   const maxUrls = PLAN_LIMITS[user.plan].bulkMaxUrls;
   const targetUrls = urls.slice(0, maxUrls);
@@ -45,6 +59,7 @@ export async function POST(request: NextRequest) {
     usage,
   });
 
+  applyRateLimitHeaders(response, rateGate.headers);
   setAnonymousIdentityCookie(response, identity);
 
   return response;

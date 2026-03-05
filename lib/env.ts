@@ -10,6 +10,8 @@ export const env = {
   dodoWebhookKey: process.env.DODO_PAYMENTS_WEBHOOK_KEY,
   dodoProProductId: process.env.DODO_PRO_PRODUCT_ID,
   dodoAiProductId: process.env.DODO_AI_PRODUCT_ID,
+  billingReconcileToken: process.env.BILLING_RECONCILE_TOKEN,
+  cronSecret: process.env.CRON_SECRET,
   r2AccountId: process.env.R2_ACCOUNT_ID,
   r2AccessKeyId: process.env.R2_ACCESS_KEY_ID,
   r2SecretAccessKey: process.env.R2_SECRET_ACCESS_KEY,

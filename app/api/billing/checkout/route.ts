@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { PlanTier } from "@/lib/contracts";
 import { env } from "@/lib/env";
+import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
 import { getDodoClient } from "@/lib/billing/dodo-client";
 import { getOrCreateUser, updateUserPlan } from "@/lib/store";
@@ -21,6 +22,19 @@ export async function POST(request: NextRequest) {
 
   const identity = await resolveRequestIdentity(request);
   const userId = identity.userId;
+
+  const rateGate = await enforceRouteRateLimit({
+    request,
+    route: "/api/billing/checkout",
+    policy: { limit: 6, windowMs: 5 * 60_000, cooldownMs: 10 * 60_000 },
+    userId: identity.shouldSetAnonymousCookie ? undefined : userId,
+  });
+  if (!rateGate.ok) {
+    const denied = createRateLimitExceededResponse("/api/billing/checkout", rateGate.headers);
+    setAnonymousIdentityCookie(denied, identity);
+    return denied;
+  }
+
   await getOrCreateUser(userId);
 
   if (env.billingMode === "mock") {
@@ -30,6 +44,7 @@ export async function POST(request: NextRequest) {
       mode: "mock",
       message: `Plan upgraded to ${body.tier} in mock mode`,
     });
+    applyRateLimitHeaders(response, rateGate.headers);
     setAnonymousIdentityCookie(response, identity);
 
     return response;
@@ -37,13 +52,20 @@ export async function POST(request: NextRequest) {
 
   const productId = productIdForTier(body.tier);
   if (!productId) {
-    return NextResponse.json(
+    const response = NextResponse.json(
       { error: `Missing Dodo product mapping for ${body.tier}. Set DODO_${body.tier}_PRODUCT_ID.` },
       { status: 500 },
     );
+    applyRateLimitHeaders(response, rateGate.headers);
+    return response;
   }
   if (!env.dodoApiKey) {
-    return NextResponse.json({ error: "DODO_PAYMENTS_API_KEY is required for live checkout mode." }, { status: 500 });
+    const response = NextResponse.json(
+      { error: "DODO_PAYMENTS_API_KEY is required for live checkout mode." },
+      { status: 500 },
+    );
+    applyRateLimitHeaders(response, rateGate.headers);
+    return response;
   }
 
   try {
@@ -59,10 +81,12 @@ export async function POST(request: NextRequest) {
     });
 
     if (!checkout.checkout_url) {
-      return NextResponse.json(
+      const response = NextResponse.json(
         { error: "Dodo checkout session created but checkout_url is empty." },
         { status: 502 },
       );
+      applyRateLimitHeaders(response, rateGate.headers);
+      return response;
     }
 
     const response = NextResponse.json({
@@ -71,15 +95,18 @@ export async function POST(request: NextRequest) {
       checkoutUrl: checkout.checkout_url,
       sessionId: checkout.session_id,
     });
+    applyRateLimitHeaders(response, rateGate.headers);
     setAnonymousIdentityCookie(response, identity);
 
     return response;
   } catch (error) {
-    return NextResponse.json(
+    const response = NextResponse.json(
       {
         error: error instanceof Error ? error.message : "Failed to create Dodo checkout session",
       },
       { status: 502 },
     );
+    applyRateLimitHeaders(response, rateGate.headers);
+    return response;
   }
 }

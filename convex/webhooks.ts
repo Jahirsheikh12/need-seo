@@ -1,4 +1,4 @@
-import { mutationGeneric } from "convex/server";
+import { mutationGeneric, queryGeneric } from "convex/server";
 
 export const saveEvent = mutationGeneric(async (ctx, args: {
   eventId: string;
@@ -47,4 +47,23 @@ export const upsertSubscription = mutationGeneric(async (ctx, args: {
 
   await ctx.db.patch(row._id, args);
   return true;
+});
+
+export const getEventByEventId = queryGeneric(async (ctx, args: { eventId: string }) => {
+  const row = await ctx.db
+    .query("webhook_events")
+    .withIndex("by_event_id", (q) => q.eq("eventId", args.eventId))
+    .first();
+
+  if (!row) return null;
+  return {
+    id: row.eventId,
+    provider: row.provider,
+    eventType: row.eventType,
+    rawPayload: row.rawPayload,
+    signatureValid: row.signatureValid,
+    processed: row.processed,
+    createdAt: row.createdAt,
+    error: row.error,
+  };
 });
