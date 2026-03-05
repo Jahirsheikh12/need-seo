@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { beginIdempotentRequest, commitIdempotentRequest } from "@/lib/idempotency";
+import { recordOpsEvent } from "@/lib/observability";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { runAudit } from "@/lib/seo/engine";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
@@ -14,15 +16,32 @@ export async function POST(request: NextRequest) {
 
   const identity = await resolveRequestIdentity(request);
   const userId = identity.userId;
+  const route = "/api/scan";
+
+  const idempotency = await beginIdempotentRequest({
+    request,
+    route,
+    userId,
+    payload: { url: rawUrl },
+  });
+  if (idempotency.conflictResponse) {
+    setAnonymousIdentityCookie(idempotency.conflictResponse, identity);
+    return idempotency.conflictResponse;
+  }
+  if (idempotency.replayResponse) {
+    await recordOpsEvent({ route, event: "idempotency_replay", userId, metadata: { operation: "scan" } });
+    setAnonymousIdentityCookie(idempotency.replayResponse, identity);
+    return idempotency.replayResponse;
+  }
 
   const rateGate = await enforceRouteRateLimit({
     request,
-    route: "/api/scan",
+    route,
     policy: { limit: 20, windowMs: 60_000, cooldownMs: 120_000 },
     userId: identity.shouldSetAnonymousCookie ? undefined : userId,
   });
   if (!rateGate.ok) {
-    const denied = createRateLimitExceededResponse("/api/scan", rateGate.headers);
+    const denied = createRateLimitExceededResponse(route, rateGate.headers);
     setAnonymousIdentityCookie(denied, identity);
     return denied;
   }
@@ -32,18 +51,36 @@ export async function POST(request: NextRequest) {
   let usage = resetIfNeeded(await getUsage(userId), user.plan);
   const permission = canUseFeature(usage, "scan");
   if (!permission.ok) {
+    await recordOpsEvent({ route, event: "usage_denied", level: "warn", userId, metadata: { reason: permission.reason } });
     const denied = NextResponse.json({ error: permission.reason, usage }, { status: 429 });
     setAnonymousIdentityCookie(denied, identity);
     return denied;
   }
 
+  await recordOpsEvent({ route, event: "scan_started", userId, metadata: { url: rawUrl } });
   const report = await runAudit(rawUrl, userId);
   await saveScan(report);
 
   usage = consumeFeature(usage, "scan");
   await setUsage(usage);
 
-  const response = NextResponse.json({ scanId: report.scanId, status: report.status, usage });
+  const payload = { scanId: report.scanId, status: report.status, usage };
+  await commitIdempotentRequest({
+    route,
+    userId,
+    key: idempotency.key,
+    payloadHash: idempotency.payloadHash,
+    statusCode: 200,
+    responseBody: payload,
+  });
+
+  const response = NextResponse.json(payload);
+  await recordOpsEvent({
+    route,
+    event: "scan_completed",
+    userId,
+    metadata: { scanId: report.scanId, status: report.status, score: report.overallScore },
+  });
   applyRateLimitHeaders(response, rateGate.headers);
   setAnonymousIdentityCookie(response, identity);
   return response;

@@ -7,6 +7,8 @@ import type {
   BulkJobRecord,
   CompareJobRecord,
   ExportArtifact,
+  IdempotencyRecord,
+  OpsEvent,
   RateLimitAuditEvent,
   ScanCheckRecord,
   ShareTokenRecord,
@@ -31,6 +33,8 @@ type DbState = {
   exports: Map<string, ExportArtifact>;
   webhookEvents: Map<string, WebhookAuditEvent>;
   rateLimitEvents: Map<string, RateLimitAuditEvent>;
+  opsEvents: Map<string, OpsEvent>;
+  idempotencyKeys: Map<string, IdempotencyRecord>;
 };
 
 declare global {
@@ -115,6 +119,14 @@ async function convexFunction<T>(name: string, args: unknown): Promise<T> {
       return (await client.mutation(api.rateLimits.saveEvent, args as never)) as T;
     case "rateLimits:listRecent":
       return (await client.query(api.rateLimits.listRecent, args as never)) as T;
+    case "opsEvents:save":
+      return (await client.mutation(api.opsEvents.save, args as never)) as T;
+    case "opsEvents:listRecent":
+      return (await client.query(api.opsEvents.listRecent, args as never)) as T;
+    case "idempotency:save":
+      return (await client.mutation(api.idempotency.save, args as never)) as T;
+    case "idempotency:get":
+      return (await client.query(api.idempotency.get, args as never)) as T;
     default:
       throw new Error(`Unsupported Convex function: ${name}`);
   }
@@ -134,6 +146,8 @@ function createState(): DbState {
     exports: new Map(),
     webhookEvents: new Map(),
     rateLimitEvents: new Map(),
+    opsEvents: new Map(),
+    idempotencyKeys: new Map(),
   };
 }
 
@@ -595,4 +609,72 @@ export async function listRecentRateLimitEvents(limit = 50, route?: string): Pro
   const rows = Array.from(db().rateLimitEvents.values());
   const filtered = route ? rows.filter((row) => row.route === route) : rows;
   return filtered.sort((left, right) => right.createdAt - left.createdAt).slice(0, Math.min(Math.max(limit, 1), 200));
+}
+
+export async function saveOpsEvent(event: OpsEvent): Promise<void> {
+  if (useConvex) {
+    await convexFunction("opsEvents:save", {
+      eventId: event.id,
+      route: event.route,
+      event: event.event,
+      level: event.level,
+      userId: event.userId,
+      metadataJson: event.metadataJson,
+      createdAt: event.createdAt,
+    });
+    return;
+  }
+
+  db().opsEvents.set(event.id, event);
+}
+
+export async function listRecentOpsEvents(params?: {
+  route?: string;
+  level?: "info" | "warn" | "error";
+  limit?: number;
+}): Promise<OpsEvent[]> {
+  const route = params?.route;
+  const level = params?.level;
+  const limit = Math.min(Math.max(params?.limit ?? 100, 1), 500);
+
+  if (useConvex) {
+    return await convexFunction<OpsEvent[]>("opsEvents:listRecent", { route, level, limit });
+  }
+
+  let rows = Array.from(db().opsEvents.values());
+  if (route) rows = rows.filter((row) => row.route === route);
+  if (level) rows = rows.filter((row) => row.level === level);
+  return rows.sort((left, right) => right.createdAt - left.createdAt).slice(0, limit);
+}
+
+function idempotencyMapKey(route: string, key: string, userId: string): string {
+  return `${route}:${key}:${userId}`;
+}
+
+export async function saveIdempotencyRecord(record: IdempotencyRecord): Promise<void> {
+  if (useConvex) {
+    await convexFunction("idempotency:save", record);
+    return;
+  }
+
+  db().idempotencyKeys.set(idempotencyMapKey(record.route, record.key, record.userId), record);
+}
+
+export async function getIdempotencyRecord(
+  route: string,
+  key: string,
+  userId: string,
+): Promise<IdempotencyRecord | undefined> {
+  if (useConvex) {
+    const row = await convexFunction<IdempotencyRecord | null>("idempotency:get", { route, key, userId });
+    return row ?? undefined;
+  }
+
+  const row = db().idempotencyKeys.get(idempotencyMapKey(route, key, userId));
+  if (!row) return undefined;
+  if (row.expiresAt < now()) {
+    db().idempotencyKeys.delete(idempotencyMapKey(route, key, userId));
+    return undefined;
+  }
+  return row;
 }

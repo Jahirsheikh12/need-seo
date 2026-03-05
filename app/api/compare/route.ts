@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
+import { beginIdempotentRequest, commitIdempotentRequest } from "@/lib/idempotency";
+import { recordOpsEvent } from "@/lib/observability";
 import { PLAN_LIMITS } from "@/lib/plans";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { runAudit } from "@/lib/seo/engine";
@@ -15,21 +17,39 @@ export async function POST(request: NextRequest) {
 
   const identity = await resolveRequestIdentity(request);
   const userId = identity.userId;
+  const route = "/api/compare";
+
+  const idempotency = await beginIdempotentRequest({
+    request,
+    route,
+    userId,
+    payload: { urls },
+  });
+  if (idempotency.conflictResponse) {
+    setAnonymousIdentityCookie(idempotency.conflictResponse, identity);
+    return idempotency.conflictResponse;
+  }
+  if (idempotency.replayResponse) {
+    await recordOpsEvent({ route, event: "idempotency_replay", userId, metadata: { operation: "compare" } });
+    setAnonymousIdentityCookie(idempotency.replayResponse, identity);
+    return idempotency.replayResponse;
+  }
 
   const rateGate = await enforceRouteRateLimit({
     request,
-    route: "/api/compare",
+    route,
     policy: { limit: 10, windowMs: 60_000, cooldownMs: 120_000 },
     userId: identity.shouldSetAnonymousCookie ? undefined : userId,
   });
   if (!rateGate.ok) {
-    const denied = createRateLimitExceededResponse("/api/compare", rateGate.headers);
+    const denied = createRateLimitExceededResponse(route, rateGate.headers);
     setAnonymousIdentityCookie(denied, identity);
     return denied;
   }
 
   const user = await getOrCreateUser(userId);
   const targetUrls = urls.slice(0, PLAN_LIMITS[user.plan].compareMaxUrls);
+  await recordOpsEvent({ route, event: "compare_started", userId, metadata: { urls: targetUrls.length } });
 
   const jobId = randomUUID();
   const settled = await Promise.allSettled(targetUrls.map((url) => runAudit(url, userId)));
@@ -62,6 +82,13 @@ export async function POST(request: NextRequest) {
     );
     applyRateLimitHeaders(failed, rateGate.headers);
     setAnonymousIdentityCookie(failed, identity);
+    await recordOpsEvent({
+      route,
+      event: "compare_failed",
+      level: "warn",
+      userId,
+      metadata: { jobId, reason: "fewer_than_two_successes", failedUrls: failedUrls.length },
+    });
     return failed;
   }
 
@@ -83,7 +110,7 @@ export async function POST(request: NextRequest) {
     updatedAt: Date.now(),
   });
 
-  const response = NextResponse.json({
+  const payload = {
     jobId,
     status: compareStatus,
     failedUrls,
@@ -101,6 +128,24 @@ export async function POST(request: NextRequest) {
       critical: report.summary.critical,
       warnings: report.summary.warnings,
     })),
+  };
+
+  await commitIdempotentRequest({
+    route,
+    userId,
+    key: idempotency.key,
+    payloadHash: idempotency.payloadHash,
+    statusCode: 200,
+    responseBody: payload,
+  });
+
+  const response = NextResponse.json(payload);
+
+  await recordOpsEvent({
+    route,
+    event: "compare_completed",
+    userId,
+    metadata: { jobId, status: compareStatus, failedUrls: failedUrls.length },
   });
 
   applyRateLimitHeaders(response, rateGate.headers);

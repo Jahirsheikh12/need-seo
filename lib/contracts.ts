@@ -171,3 +171,24 @@ export interface CompareJobRecord {
   updatedAt: number;
   winnerScanId?: string;
 }
+
+export interface IdempotencyRecord {
+  route: string;
+  key: string;
+  userId: string;
+  payloadHash: string;
+  statusCode: number;
+  responseJson: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface OpsEvent {
+  id: string;
+  route: string;
+  event: string;
+  level: "info" | "warn" | "error";
+  userId?: string;
+  metadataJson?: string;
+  createdAt: number;
+}

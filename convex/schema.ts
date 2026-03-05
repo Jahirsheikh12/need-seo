@@ -141,6 +141,32 @@ export default defineSchema({
     .index("by_route", ["route"])
     .index("by_created_at", ["createdAt"]),
 
+  ops_events: defineTable({
+    eventId: v.string(),
+    route: v.string(),
+    event: v.string(),
+    level: v.union(v.literal("info"), v.literal("warn"), v.literal("error")),
+    userId: v.optional(v.string()),
+    metadataJson: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_event_id", ["eventId"])
+    .index("by_route", ["route"])
+    .index("by_created_at", ["createdAt"]),
+
+  idempotency_keys: defineTable({
+    route: v.string(),
+    key: v.string(),
+    userId: v.string(),
+    payloadHash: v.string(),
+    statusCode: v.number(),
+    responseJson: v.string(),
+    createdAt: v.number(),
+    expiresAt: v.number(),
+  })
+    .index("by_route_key_user", ["route", "key", "userId"])
+    .index("by_expires_at", ["expiresAt"]),
+
   auth_records: defineTable({
     model: v.string(),
     entityId: v.string(),

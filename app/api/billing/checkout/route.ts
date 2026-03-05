@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { PlanTier } from "@/lib/contracts";
 import { env } from "@/lib/env";
+import { beginIdempotentRequest, commitIdempotentRequest } from "@/lib/idempotency";
+import { recordOpsEvent } from "@/lib/observability";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
 import { getDodoClient } from "@/lib/billing/dodo-client";
@@ -22,28 +24,56 @@ export async function POST(request: NextRequest) {
 
   const identity = await resolveRequestIdentity(request);
   const userId = identity.userId;
+  const route = "/api/billing/checkout";
+
+  const idempotency = await beginIdempotentRequest({
+    request,
+    route,
+    userId,
+    payload: { tier: body.tier },
+  });
+  if (idempotency.conflictResponse) {
+    setAnonymousIdentityCookie(idempotency.conflictResponse, identity);
+    return idempotency.conflictResponse;
+  }
+  if (idempotency.replayResponse) {
+    await recordOpsEvent({ route, event: "idempotency_replay", userId, metadata: { operation: "billing-checkout" } });
+    setAnonymousIdentityCookie(idempotency.replayResponse, identity);
+    return idempotency.replayResponse;
+  }
 
   const rateGate = await enforceRouteRateLimit({
     request,
-    route: "/api/billing/checkout",
+    route,
     policy: { limit: 6, windowMs: 5 * 60_000, cooldownMs: 10 * 60_000 },
     userId: identity.shouldSetAnonymousCookie ? undefined : userId,
   });
   if (!rateGate.ok) {
-    const denied = createRateLimitExceededResponse("/api/billing/checkout", rateGate.headers);
+    const denied = createRateLimitExceededResponse(route, rateGate.headers);
     setAnonymousIdentityCookie(denied, identity);
     return denied;
   }
 
   await getOrCreateUser(userId);
+  await recordOpsEvent({ route, event: "checkout_started", userId, metadata: { tier: body.tier, mode: env.billingMode } });
 
   if (env.billingMode === "mock") {
     await updateUserPlan(userId, body.tier);
-    const response = NextResponse.json({
+    const responseBody = {
       ok: true,
       mode: "mock",
       message: `Plan upgraded to ${body.tier} in mock mode`,
+    };
+    await commitIdempotentRequest({
+      route,
+      userId,
+      key: idempotency.key,
+      payloadHash: idempotency.payloadHash,
+      statusCode: 200,
+      responseBody,
     });
+    const response = NextResponse.json(responseBody);
+    await recordOpsEvent({ route, event: "checkout_completed", userId, metadata: { tier: body.tier, mode: "mock" } });
     applyRateLimitHeaders(response, rateGate.headers);
     setAnonymousIdentityCookie(response, identity);
 
@@ -95,11 +125,37 @@ export async function POST(request: NextRequest) {
       checkoutUrl: checkout.checkout_url,
       sessionId: checkout.session_id,
     });
+    await commitIdempotentRequest({
+      route,
+      userId,
+      key: idempotency.key,
+      payloadHash: idempotency.payloadHash,
+      statusCode: 200,
+      responseBody: {
+        ok: true,
+        mode: "live",
+        checkoutUrl: checkout.checkout_url,
+        sessionId: checkout.session_id,
+      },
+    });
+    await recordOpsEvent({
+      route,
+      event: "checkout_completed",
+      userId,
+      metadata: { tier: body.tier, mode: "live", sessionId: checkout.session_id },
+    });
     applyRateLimitHeaders(response, rateGate.headers);
     setAnonymousIdentityCookie(response, identity);
 
     return response;
   } catch (error) {
+    await recordOpsEvent({
+      route,
+      event: "checkout_failed",
+      level: "error",
+      userId,
+      metadata: { tier: body.tier, message: error instanceof Error ? error.message : "checkout_failed" },
+    });
     const response = NextResponse.json(
       {
         error: error instanceof Error ? error.message : "Failed to create Dodo checkout session",

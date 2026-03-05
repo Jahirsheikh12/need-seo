@@ -90,6 +90,7 @@ Copy `.env.example` values below into your local `.env.local`:
 - Automatic path: `GET /api/internal/billing/reconcile/cron`
 - Manual path: `POST /api/internal/billing/reconcile`
 - Ops telemetry path: `GET /api/internal/ops/rate-limits`
+- Ops lifecycle events: `GET /api/internal/ops/events`
 
 ### Required Security Headers
 
@@ -126,3 +127,15 @@ curl -X POST "$APP_URL/api/internal/billing/reconcile" \
 - In `BILLING_MODE=mock`, provider sync returns zero synced rows by design.
 - In `BILLING_MODE=live`, reconciliation attempts Dodo `subscriptions.retrieve(...)` for stored subscription IDs.
 - `syncErrors` in response should be monitored; non-empty values indicate provider/API or mapping issues.
+
+## Idempotency Keys (Retry Safety)
+
+- Supported endpoints:
+- `POST /api/scan`
+- `POST /api/bulk-scan`
+- `POST /api/compare`
+- `POST /api/ai-suite`
+- `POST /api/tools/[slug]`
+- Send header `Idempotency-Key: <unique-key>` to safely retry requests without duplicate processing.
+- Replay responses include `x-idempotency-status: replayed`.
+- Same key with a different payload returns `409` and `x-idempotency-status: conflict`.

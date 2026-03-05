@@ -13,6 +13,8 @@ import type * as authRecords from "../authRecords.js";
 import type * as bulkJobs from "../bulkJobs.js";
 import type * as compareJobs from "../compareJobs.js";
 import type * as exports from "../exports.js";
+import type * as idempotency from "../idempotency.js";
+import type * as opsEvents from "../opsEvents.js";
 import type * as rateLimits from "../rateLimits.js";
 import type * as scanChecks from "../scanChecks.js";
 import type * as scans from "../scans.js";
@@ -34,6 +36,8 @@ declare const fullApi: ApiFromModules<{
   bulkJobs: typeof bulkJobs;
   compareJobs: typeof compareJobs;
   exports: typeof exports;
+  idempotency: typeof idempotency;
+  opsEvents: typeof opsEvents;
   rateLimits: typeof rateLimits;
   scanChecks: typeof scanChecks;
   scans: typeof scans;

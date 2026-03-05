@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
+import { beginIdempotentRequest, commitIdempotentRequest } from "@/lib/idempotency";
+import { recordOpsEvent } from "@/lib/observability";
 import { PLAN_LIMITS } from "@/lib/plans";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { runAudit } from "@/lib/seo/engine";
@@ -16,15 +18,32 @@ export async function POST(request: NextRequest) {
 
   const identity = await resolveRequestIdentity(request);
   const userId = identity.userId;
+  const route = "/api/bulk-scan";
+
+  const idempotency = await beginIdempotentRequest({
+    request,
+    route,
+    userId,
+    payload: { urls },
+  });
+  if (idempotency.conflictResponse) {
+    setAnonymousIdentityCookie(idempotency.conflictResponse, identity);
+    return idempotency.conflictResponse;
+  }
+  if (idempotency.replayResponse) {
+    await recordOpsEvent({ route, event: "idempotency_replay", userId, metadata: { operation: "bulk-scan" } });
+    setAnonymousIdentityCookie(idempotency.replayResponse, identity);
+    return idempotency.replayResponse;
+  }
 
   const rateGate = await enforceRouteRateLimit({
     request,
-    route: "/api/bulk-scan",
+    route,
     policy: { limit: 8, windowMs: 60_000, cooldownMs: 180_000 },
     userId: identity.shouldSetAnonymousCookie ? undefined : userId,
   });
   if (!rateGate.ok) {
-    const denied = createRateLimitExceededResponse("/api/bulk-scan", rateGate.headers);
+    const denied = createRateLimitExceededResponse(route, rateGate.headers);
     setAnonymousIdentityCookie(denied, identity);
     return denied;
   }
@@ -36,11 +55,13 @@ export async function POST(request: NextRequest) {
   let usage = resetIfNeeded(await getUsage(userId), user.plan);
   const permission = canUseFeature(usage, "bulk");
   if (!permission.ok) {
+    await recordOpsEvent({ route, event: "usage_denied", level: "warn", userId, metadata: { reason: permission.reason } });
     const denied = NextResponse.json({ error: permission.reason, usage }, { status: 429 });
     setAnonymousIdentityCookie(denied, identity);
     return denied;
   }
 
+  await recordOpsEvent({ route, event: "bulk_scan_started", userId, metadata: { urls: targetUrls.length } });
   const jobId = randomUUID();
   const settled = await Promise.allSettled(targetUrls.map((url) => runAudit(url, userId)));
   const reports = settled
@@ -75,7 +96,7 @@ export async function POST(request: NextRequest) {
   usage = consumeFeature(usage, "bulk");
   await setUsage(usage);
 
-  const response = NextResponse.json({
+  const payload = {
     jobId,
     status: bulkStatus,
     failedUrls,
@@ -87,6 +108,24 @@ export async function POST(request: NextRequest) {
       summary: report.summary,
     })),
     usage,
+  };
+
+  await commitIdempotentRequest({
+    route,
+    userId,
+    key: idempotency.key,
+    payloadHash: idempotency.payloadHash,
+    statusCode: 200,
+    responseBody: payload,
+  });
+
+  const response = NextResponse.json(payload);
+
+  await recordOpsEvent({
+    route,
+    event: "bulk_scan_completed",
+    userId,
+    metadata: { jobId, status: bulkStatus, total: targetUrls.length, failed: failedUrls.length },
   });
 
   applyRateLimitHeaders(response, rateGate.headers);
