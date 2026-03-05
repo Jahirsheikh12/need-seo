@@ -92,7 +92,7 @@ export interface ExportArtifact {
   id: string;
   userId: string;
   scanId: string;
-  format: "md" | "json";
+  format: "md" | "json" | "pdf";
   r2Key?: string;
   body?: string;
   expiresAt: number;
@@ -129,4 +129,45 @@ export interface RateLimitAuditEvent {
   ip?: string;
   userId?: string;
   userAgent?: string;
+}
+
+export interface ScanCheckRecord {
+  scanId: string;
+  userId: string;
+  key: string;
+  category: CheckCategory;
+  severity: Severity;
+  scoreImpact: number;
+  title: string;
+  recommendation: string;
+  description: string;
+  evidence?: string[];
+  createdAt: number;
+}
+
+export interface BulkJobRecord {
+  id: string;
+  userId: string;
+  urls: string[];
+  scanIds: string[];
+  status: "COMPLETED" | "FAILED" | "PARTIAL";
+  createdAt: number;
+  updatedAt: number;
+  summary: {
+    total: number;
+    completed: number;
+    failed: number;
+    partial: number;
+  };
+}
+
+export interface CompareJobRecord {
+  id: string;
+  userId: string;
+  urls: string[];
+  scanIds: string[];
+  status: "COMPLETED" | "FAILED" | "PARTIAL";
+  createdAt: number;
+  updatedAt: number;
+  winnerScanId?: string;
 }

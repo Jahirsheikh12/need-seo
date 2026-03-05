@@ -3,12 +3,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { requireAuthSession } from "@/lib/auth-session";
 import { currentUserContext } from "@/lib/user-context";
-import { listScansByUser } from "@/lib/store";
+import { listBulkJobsByUser, listCompareJobsByUser, listScansByUser } from "@/lib/store";
 
 export default async function DashboardPage() {
   const session = await requireAuthSession("/dashboard");
   const { user, usage } = await currentUserContext({ userId: session.userId });
-  const scans = await listScansByUser(user.id);
+  const [scans, bulkJobs, compareJobs] = await Promise.all([
+    listScansByUser(user.id),
+    listBulkJobsByUser(user.id),
+    listCompareJobsByUser(user.id),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -71,6 +75,50 @@ export default async function DashboardPage() {
           )}
         </CardContent>
       </Card>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Bulk Jobs</CardTitle>
+            <CardDescription>Most recent bulk scan runs.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {bulkJobs.length === 0 ? (
+              <p className="text-sm text-slate-600">No bulk jobs yet.</p>
+            ) : (
+              bulkJobs.slice(0, 10).map((job) => (
+                <div key={job.id} className="rounded-xl border border-slate-200 p-3">
+                  <p className="text-sm font-medium text-slate-900">
+                    {job.status} · {job.summary.completed}/{job.summary.total} completed
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Failed: {job.summary.failed} · Partial reports: {job.summary.partial}
+                  </p>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Compare Jobs</CardTitle>
+            <CardDescription>Most recent comparison runs.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {compareJobs.length === 0 ? (
+              <p className="text-sm text-slate-600">No compare jobs yet.</p>
+            ) : (
+              compareJobs.slice(0, 10).map((job) => (
+                <div key={job.id} className="rounded-xl border border-slate-200 p-3">
+                  <p className="text-sm font-medium text-slate-900">{job.status}</p>
+                  <p className="text-xs text-slate-500">URLs: {job.urls.length} · Winner scan: {job.winnerScanId ?? "N/A"}</p>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { createReportExport } from "@/lib/exporter";
 import { getScan, getOrCreateUser } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as { scanId?: string; format?: "md" | "json" };
+  const body = (await request.json().catch(() => ({}))) as { scanId?: string; format?: "md" | "json" | "pdf" };
   if (!body.scanId) {
     return NextResponse.json({ error: "scanId is required" }, { status: 400 });
   }

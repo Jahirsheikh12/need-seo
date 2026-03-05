@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 export function ReportActions({ scanId }: { scanId: string }) {
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [pendingShare, setPendingShare] = useState(false);
-  const [pendingExport, setPendingExport] = useState<"md" | "json" | null>(null);
+  const [pendingExport, setPendingExport] = useState<"md" | "json" | "pdf" | null>(null);
   const [pendingAi, setPendingAi] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const aiSuiteLink = useMemo(() => `/ai-suite?scanId=${scanId}`, [scanId]);
@@ -38,7 +38,7 @@ export function ReportActions({ scanId }: { scanId: string }) {
     }
   }
 
-  async function exportReport(format: "md" | "json") {
+  async function exportReport(format: "md" | "json" | "pdf") {
     setPendingExport(format);
     setError(null);
     try {
@@ -91,6 +91,10 @@ export function ReportActions({ scanId }: { scanId: string }) {
         <Button variant="outline" onClick={() => exportReport("json")} disabled={pendingExport !== null}>
           <Download className="size-4" />
           {pendingExport === "json" ? "Preparing..." : "Export JSON"}
+        </Button>
+        <Button variant="outline" onClick={() => exportReport("pdf")} disabled={pendingExport !== null}>
+          <Download className="size-4" />
+          {pendingExport === "pdf" ? "Preparing..." : "Export PDF"}
         </Button>
         <Button onClick={preGenerateAi} disabled={pendingAi}>
           <WandSparkles className="size-4" />

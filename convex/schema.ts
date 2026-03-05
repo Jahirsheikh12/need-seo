@@ -31,6 +31,49 @@ export default defineSchema({
     .index("by_scan_id", ["scanId"])
     .index("by_user", ["userId"]),
 
+  scan_checks: defineTable({
+    scanId: v.string(),
+    userId: v.string(),
+    key: v.string(),
+    category: v.string(),
+    severity: v.string(),
+    scoreImpact: v.number(),
+    title: v.string(),
+    recommendation: v.string(),
+    description: v.string(),
+    evidenceJson: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_scan", ["scanId"])
+    .index("by_scan_key", ["scanId", "key"])
+    .index("by_user", ["userId"]),
+
+  bulk_jobs: defineTable({
+    jobId: v.string(),
+    userId: v.string(),
+    urlsJson: v.string(),
+    scanIdsJson: v.string(),
+    status: v.string(),
+    summaryJson: v.string(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_job_id", ["jobId"])
+    .index("by_user", ["userId"]),
+
+  compare_jobs: defineTable({
+    jobId: v.string(),
+    userId: v.string(),
+    urlsJson: v.string(),
+    scanIdsJson: v.string(),
+    status: v.string(),
+    winnerScanId: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_job_id", ["jobId"])
+    .index("by_user", ["userId"]),
+
   ai_results: defineTable({
     scanId: v.string(),
     userId: v.string(),
@@ -50,7 +93,7 @@ export default defineSchema({
     exportId: v.string(),
     userId: v.string(),
     scanId: v.string(),
-    format: v.union(v.literal("md"), v.literal("json")),
+    format: v.union(v.literal("md"), v.literal("json"), v.literal("pdf")),
     r2Key: v.optional(v.string()),
     body: v.optional(v.string()),
     expiresAt: v.number(),

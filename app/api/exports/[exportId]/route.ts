@@ -24,10 +24,20 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: "Export body unavailable" }, { status: 500 });
   }
 
-  return new NextResponse(artifact.body, {
+  const responseBody =
+    artifact.format === "pdf"
+      ? Uint8Array.from(Buffer.from(artifact.body, "base64"))
+      : artifact.body;
+
+  return new NextResponse(responseBody, {
     status: 200,
     headers: {
-      "content-type": artifact.format === "json" ? "application/json" : "text/markdown",
+      "content-type":
+        artifact.format === "json"
+          ? "application/json"
+          : artifact.format === "pdf"
+            ? "application/pdf"
+            : "text/markdown",
       "content-disposition": `attachment; filename=seo-report-${artifact.scanId}.${artifact.format}`,
     },
   });

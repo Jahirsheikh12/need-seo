@@ -10,8 +10,11 @@
 
 import type * as aiResults from "../aiResults.js";
 import type * as authRecords from "../authRecords.js";
+import type * as bulkJobs from "../bulkJobs.js";
+import type * as compareJobs from "../compareJobs.js";
 import type * as exports from "../exports.js";
 import type * as rateLimits from "../rateLimits.js";
+import type * as scanChecks from "../scanChecks.js";
 import type * as scans from "../scans.js";
 import type * as shares from "../shares.js";
 import type * as subscriptions from "../subscriptions.js";
@@ -28,8 +31,11 @@ import type {
 declare const fullApi: ApiFromModules<{
   aiResults: typeof aiResults;
   authRecords: typeof authRecords;
+  bulkJobs: typeof bulkJobs;
+  compareJobs: typeof compareJobs;
   exports: typeof exports;
   rateLimits: typeof rateLimits;
+  scanChecks: typeof scanChecks;
   scans: typeof scans;
   shares: typeof shares;
   subscriptions: typeof subscriptions;

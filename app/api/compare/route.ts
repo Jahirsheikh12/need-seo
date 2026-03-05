@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 import { PLAN_LIMITS } from "@/lib/plans";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { runAudit } from "@/lib/seo/engine";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
-import { getOrCreateUser, saveScan } from "@/lib/store";
+import { getOrCreateUser, saveCompareJob, saveScan } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { urls?: string[] };
@@ -30,14 +31,62 @@ export async function POST(request: NextRequest) {
   const user = await getOrCreateUser(userId);
   const targetUrls = urls.slice(0, PLAN_LIMITS[user.plan].compareMaxUrls);
 
-  const reports = await Promise.all(targetUrls.map((url) => runAudit(url, userId)));
+  const jobId = randomUUID();
+  const settled = await Promise.allSettled(targetUrls.map((url) => runAudit(url, userId)));
+  const reports = settled
+    .filter((result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof runAudit>>> => result.status === "fulfilled")
+    .map((result) => result.value);
+  const failedUrls = settled
+    .map((result, index) => ({ result, url: targetUrls[index] }))
+    .filter((item) => item.result.status === "rejected")
+    .map((item) => item.url);
+
+  if (reports.length < 2) {
+    await saveCompareJob({
+      id: jobId,
+      userId,
+      urls: targetUrls,
+      scanIds: reports.map((report) => report.scanId),
+      status: "FAILED",
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+
+    const failed = NextResponse.json(
+      {
+        error: "Unable to compare because fewer than 2 URLs were successfully scanned.",
+        jobId,
+        failedUrls,
+      },
+      { status: 422 },
+    );
+    applyRateLimitHeaders(failed, rateGate.headers);
+    setAnonymousIdentityCookie(failed, identity);
+    return failed;
+  }
+
   for (const report of reports) {
     await saveScan(report);
   }
 
   const sorted = [...reports].sort((a, b) => b.overallScore - a.overallScore);
+  const compareStatus = failedUrls.length === 0 ? "COMPLETED" : "PARTIAL";
+
+  await saveCompareJob({
+    id: jobId,
+    userId,
+    urls: targetUrls,
+    scanIds: reports.map((report) => report.scanId),
+    status: compareStatus,
+    winnerScanId: sorted[0]?.scanId,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  });
 
   const response = NextResponse.json({
+    jobId,
+    status: compareStatus,
+    failedUrls,
     winner: sorted[0]
       ? {
           scanId: sorted[0].scanId,

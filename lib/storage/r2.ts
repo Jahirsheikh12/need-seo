@@ -17,7 +17,7 @@ function getClient(): S3Client | null {
   });
 }
 
-export async function putObject(key: string, body: string, contentType: string): Promise<boolean> {
+export async function putObject(key: string, body: string | Uint8Array, contentType: string): Promise<boolean> {
   const client = getClient();
   if (!client || !env.r2Bucket) return false;
   await client.send(

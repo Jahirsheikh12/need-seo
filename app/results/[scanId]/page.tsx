@@ -2,16 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { ReportActions } from "@/components/seo/report-actions";
-import { Badge } from "@/components/ui/badge";
+import { ResultsChecksTable } from "@/components/seo/results-checks-table";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getScan } from "@/lib/store";
-
-function severityVariant(severity: string): "default" | "secondary" | "destructive" | "outline" {
-  if (severity === "CRITICAL") return "destructive";
-  if (severity === "WARNING") return "secondary";
-  return "default";
-}
 
 export default async function ResultsPage({ params }: { params: Promise<{ scanId: string }> }) {
   const { scanId } = await params;
@@ -65,33 +58,10 @@ export default async function ResultsPage({ params }: { params: Promise<{ scanId
       <Card>
         <CardHeader>
           <CardTitle>SEO Checks</CardTitle>
-          <CardDescription>Deterministic checks with severity and recommendations.</CardDescription>
+          <CardDescription>Deterministic checks with severity, category, and search filters.</CardDescription>
         </CardHeader>
         <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Check</TableHead>
-                <TableHead>Severity</TableHead>
-                <TableHead>Category</TableHead>
-                <TableHead>Impact</TableHead>
-                <TableHead>Recommendation</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {report.checks.map((check) => (
-                <TableRow key={check.key}>
-                  <TableCell className="font-medium">{check.title}</TableCell>
-                  <TableCell>
-                    <Badge variant={severityVariant(check.severity)}>{check.severity}</Badge>
-                  </TableCell>
-                  <TableCell>{check.category}</TableCell>
-                  <TableCell>{check.scoreImpact}</TableCell>
-                  <TableCell className="max-w-80 whitespace-normal text-slate-600">{check.recommendation}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <ResultsChecksTable checks={report.checks} />
         </CardContent>
       </Card>
     </div>

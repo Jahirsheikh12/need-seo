@@ -50,6 +50,8 @@ Copy `.env.example` values below into your local `.env.local`:
 - `DODO_PAYMENTS_WEBHOOK_KEY=`
 - `DODO_PRO_PRODUCT_ID=`
 - `DODO_AI_PRODUCT_ID=`
+- `BILLING_RECONCILE_TOKEN=`
+- `CRON_SECRET=`
 - `R2_ACCOUNT_ID=`
 - `R2_ACCESS_KEY_ID=`
 - `R2_SECRET_ACCESS_KEY=`
@@ -75,3 +77,52 @@ Copy `.env.example` values below into your local `.env.local`:
 - Auth users/sessions/accounts/verifications persist in Convex when `CONVEX_URL` (or `NEXT_PUBLIC_CONVEX_URL`) is configured; otherwise Better Auth falls back to in-memory mode.
 - Persistence automatically uses Convex when `CONVEX_URL` or `NEXT_PUBLIC_CONVEX_URL` is set.
 - Report/share/export storage is in-memory by default and upgrades automatically to R2 when env vars are set.
+
+## Vercel Cron Setup
+
+- Cron schedule is configured in `vercel.json` to call `/api/internal/billing/reconcile/cron` every 6 hours.
+- Set `CRON_SECRET` in Vercel Project Environment Variables.
+- Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`, which is verified by the cron endpoint.
+- Keep `CRON_SECRET` different from `BILLING_RECONCILE_TOKEN` for least-privilege separation.
+
+## Billing Reconciliation Runbook
+
+- Automatic path: `GET /api/internal/billing/reconcile/cron`
+- Manual path: `POST /api/internal/billing/reconcile`
+- Ops telemetry path: `GET /api/internal/ops/rate-limits`
+
+### Required Security Headers
+
+- Cron endpoint accepts:
+- `Authorization: Bearer <CRON_SECRET>` or `X-Cron-Secret: <CRON_SECRET>`
+- Manual and ops endpoints accept:
+- `Authorization: Bearer <BILLING_RECONCILE_TOKEN>` or `X-Reconcile-Token: <BILLING_RECONCILE_TOKEN>`
+
+### Manual Reconcile Examples
+
+```bash
+# Reconcile all users (includes provider sync in live billing mode)
+curl -X POST "$APP_URL/api/internal/billing/reconcile" \
+  -H "Authorization: Bearer $BILLING_RECONCILE_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data '{"refreshProvider":true}'
+
+# Reconcile one user without provider refresh
+curl -X POST "$APP_URL/api/internal/billing/reconcile" \
+  -H "Authorization: Bearer $BILLING_RECONCILE_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data '{"userId":"<user-id>","refreshProvider":false}'
+```
+
+### Expected Response Codes
+
+- `200`: reconciliation processed successfully
+- `401`: missing/invalid token
+- `429`: route rate limit triggered (check `Retry-After` and `x-ratelimit-*` headers)
+- `503`: required secret env var not configured
+
+### Operational Notes
+
+- In `BILLING_MODE=mock`, provider sync returns zero synced rows by design.
+- In `BILLING_MODE=live`, reconciliation attempts Dodo `subscriptions.retrieve(...)` for stored subscription IDs.
+- `syncErrors` in response should be monitored; non-empty values indicate provider/API or mapping issues.

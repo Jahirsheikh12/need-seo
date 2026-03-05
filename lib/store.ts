@@ -4,8 +4,11 @@ import { api } from "@/convex/_generated/api";
 import type {
   AISuiteResult,
   AuditReport,
+  BulkJobRecord,
+  CompareJobRecord,
   ExportArtifact,
   RateLimitAuditEvent,
+  ScanCheckRecord,
   ShareTokenRecord,
   SubscriptionRecord,
   UserProfile,
@@ -20,6 +23,9 @@ type DbState = {
   scans: Map<string, AuditReport>;
   usage: Map<string, UsageState>;
   aiResults: Map<string, AISuiteResult>;
+  scanChecks: Map<string, ScanCheckRecord[]>;
+  bulkJobs: Map<string, BulkJobRecord>;
+  compareJobs: Map<string, CompareJobRecord>;
   subscriptions: Map<string, SubscriptionRecord>;
   shareTokens: Map<string, ShareTokenRecord>;
   exports: Map<string, ExportArtifact>;
@@ -71,6 +77,18 @@ async function convexFunction<T>(name: string, args: unknown): Promise<T> {
       return (await client.query(api.scans.getByScanId, args as never)) as T;
     case "scans:listByUser":
       return (await client.query(api.scans.listByUser, args as never)) as T;
+    case "scanChecks:upsertMany":
+      return (await client.mutation(api.scanChecks.upsertMany, args as never)) as T;
+    case "scanChecks:listByScan":
+      return (await client.query(api.scanChecks.listByScan, args as never)) as T;
+    case "bulkJobs:save":
+      return (await client.mutation(api.bulkJobs.save, args as never)) as T;
+    case "bulkJobs:listByUser":
+      return (await client.query(api.bulkJobs.listByUser, args as never)) as T;
+    case "compareJobs:save":
+      return (await client.mutation(api.compareJobs.save, args as never)) as T;
+    case "compareJobs:listByUser":
+      return (await client.query(api.compareJobs.listByUser, args as never)) as T;
     case "aiResults:save":
       return (await client.mutation(api.aiResults.save, args as never)) as T;
     case "aiResults:getByScanId":
@@ -108,6 +126,9 @@ function createState(): DbState {
     scans: new Map(),
     usage: new Map(),
     aiResults: new Map(),
+    scanChecks: new Map(),
+    bulkJobs: new Map(),
+    compareJobs: new Map(),
     subscriptions: new Map(),
     shareTokens: new Map(),
     exports: new Map(),
@@ -201,6 +222,20 @@ export async function setUsage(usage: UsageState): Promise<void> {
 }
 
 export async function saveScan(report: AuditReport): Promise<void> {
+  const normalizedChecks: ScanCheckRecord[] = report.checks.map((check) => ({
+    scanId: report.scanId,
+    userId: report.userId,
+    key: check.key,
+    category: check.category,
+    severity: check.severity,
+    scoreImpact: check.scoreImpact,
+    title: check.title,
+    recommendation: check.recommendation,
+    description: check.description,
+    evidence: check.evidence,
+    createdAt: report.completedAt,
+  }));
+
   if (useConvex) {
     await convexFunction("scans:save", {
       scanId: report.scanId,
@@ -209,10 +244,27 @@ export async function saveScan(report: AuditReport): Promise<void> {
       status: report.status,
       reportJson: JSON.stringify(report),
     });
+
+    await convexFunction("scanChecks:upsertMany", {
+      scanId: report.scanId,
+      userId: report.userId,
+      checks: normalizedChecks.map((check) => ({
+        key: check.key,
+        category: check.category,
+        severity: check.severity,
+        scoreImpact: check.scoreImpact,
+        title: check.title,
+        recommendation: check.recommendation,
+        description: check.description,
+        evidenceJson: check.evidence?.length ? JSON.stringify(check.evidence) : undefined,
+        createdAt: check.createdAt,
+      })),
+    });
     return;
   }
 
   db().scans.set(report.scanId, report);
+  db().scanChecks.set(report.scanId, normalizedChecks);
 }
 
 export async function getScan(scanId: string): Promise<AuditReport | undefined> {
@@ -234,6 +286,142 @@ export async function listScansByUser(userId: string): Promise<AuditReport[]> {
   return Array.from(db().scans.values())
     .filter((scan) => scan.userId === userId)
     .sort((a, b) => b.completedAt - a.completedAt);
+}
+
+export async function listScanChecks(scanId: string): Promise<ScanCheckRecord[]> {
+  if (useConvex) {
+    const rows = await convexFunction<
+      Array<{
+        scanId: string;
+        userId: string;
+        key: string;
+        category: string;
+        severity: string;
+        scoreImpact: number;
+        title: string;
+        recommendation: string;
+        description: string;
+        evidenceJson?: string;
+        createdAt: number;
+      }>
+    >("scanChecks:listByScan", { scanId });
+
+    return rows.map((row) => ({
+      scanId: row.scanId,
+      userId: row.userId,
+      key: row.key,
+      category: row.category as ScanCheckRecord["category"],
+      severity: row.severity as ScanCheckRecord["severity"],
+      scoreImpact: row.scoreImpact,
+      title: row.title,
+      recommendation: row.recommendation,
+      description: row.description,
+      evidence: row.evidenceJson ? (JSON.parse(row.evidenceJson) as string[]) : undefined,
+      createdAt: row.createdAt,
+    }));
+  }
+
+  return db().scanChecks.get(scanId) ?? [];
+}
+
+export async function saveBulkJob(job: BulkJobRecord): Promise<void> {
+  if (useConvex) {
+    await convexFunction("bulkJobs:save", {
+      jobId: job.id,
+      userId: job.userId,
+      urlsJson: JSON.stringify(job.urls),
+      scanIdsJson: JSON.stringify(job.scanIds),
+      status: job.status,
+      summaryJson: JSON.stringify(job.summary),
+      createdAt: job.createdAt,
+      updatedAt: job.updatedAt,
+    });
+    return;
+  }
+
+  db().bulkJobs.set(job.id, job);
+}
+
+export async function listBulkJobsByUser(userId: string): Promise<BulkJobRecord[]> {
+  if (useConvex) {
+    const rows = await convexFunction<
+      Array<{
+        id: string;
+        userId: string;
+        urlsJson: string;
+        scanIdsJson: string;
+        status: string;
+        summaryJson: string;
+        createdAt: number;
+        updatedAt: number;
+      }>
+    >("bulkJobs:listByUser", { userId });
+
+    return rows.map((row) => ({
+      id: row.id,
+      userId: row.userId,
+      urls: JSON.parse(row.urlsJson) as string[],
+      scanIds: JSON.parse(row.scanIdsJson) as string[],
+      status: row.status as BulkJobRecord["status"],
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      summary: JSON.parse(row.summaryJson) as BulkJobRecord["summary"],
+    }));
+  }
+
+  return Array.from(db().bulkJobs.values())
+    .filter((job) => job.userId === userId)
+    .sort((left, right) => right.updatedAt - left.updatedAt);
+}
+
+export async function saveCompareJob(job: CompareJobRecord): Promise<void> {
+  if (useConvex) {
+    await convexFunction("compareJobs:save", {
+      jobId: job.id,
+      userId: job.userId,
+      urlsJson: JSON.stringify(job.urls),
+      scanIdsJson: JSON.stringify(job.scanIds),
+      status: job.status,
+      winnerScanId: job.winnerScanId,
+      createdAt: job.createdAt,
+      updatedAt: job.updatedAt,
+    });
+    return;
+  }
+
+  db().compareJobs.set(job.id, job);
+}
+
+export async function listCompareJobsByUser(userId: string): Promise<CompareJobRecord[]> {
+  if (useConvex) {
+    const rows = await convexFunction<
+      Array<{
+        id: string;
+        userId: string;
+        urlsJson: string;
+        scanIdsJson: string;
+        status: string;
+        winnerScanId?: string;
+        createdAt: number;
+        updatedAt: number;
+      }>
+    >("compareJobs:listByUser", { userId });
+
+    return rows.map((row) => ({
+      id: row.id,
+      userId: row.userId,
+      urls: JSON.parse(row.urlsJson) as string[],
+      scanIds: JSON.parse(row.scanIdsJson) as string[],
+      status: row.status as CompareJobRecord["status"],
+      winnerScanId: row.winnerScanId,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }));
+  }
+
+  return Array.from(db().compareJobs.values())
+    .filter((job) => job.userId === userId)
+    .sort((left, right) => right.updatedAt - left.updatedAt);
 }
 
 export async function saveAiResult(result: AISuiteResult, userId: string): Promise<void> {

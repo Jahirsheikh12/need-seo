@@ -4,7 +4,7 @@ export const save = mutationGeneric(async (ctx, args: {
   exportId: string;
   userId: string;
   scanId: string;
-  format: "md" | "json";
+  format: "md" | "json" | "pdf";
   r2Key?: string;
   body?: string;
   expiresAt: number;
