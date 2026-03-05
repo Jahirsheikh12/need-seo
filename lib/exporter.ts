@@ -57,6 +57,6 @@ export async function createReportExport(report: AuditReport, format: "md" | "js
     // Keep fallback body in memory when R2 is unavailable.
   }
 
-  saveExport(artifact);
+  await saveExport(artifact);
   return artifact;
 }

@@ -1,8 +1,10 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { requireAuthSession } from "@/lib/auth-session";
 import { currentUserContext } from "@/lib/user-context";
 
 export default async function AccountSettingsPage() {
-  const { user } = await currentUserContext();
+  const session = await requireAuthSession("/settings/account");
+  const { user } = await currentUserContext({ userId: session.userId });
 
   return (
     <div className="space-y-6">
@@ -10,10 +12,12 @@ export default async function AccountSettingsPage() {
       <Card>
         <CardHeader>
           <CardTitle>Profile</CardTitle>
-          <CardDescription>Better Auth API route is wired at /api/auth. UI auth flows can be layered next.</CardDescription>
+          <CardDescription>Session-backed account details from Better Auth.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-1 text-sm text-slate-700">
           <p>User ID: {user.id}</p>
+          <p>Email: {session.email ?? "Not available"}</p>
+          <p>Name: {session.name ?? "Not available"}</p>
           <p>Locale: {user.locale}</p>
           <p>Plan: {user.plan}</p>
         </CardContent>

@@ -15,7 +15,7 @@ function severityVariant(severity: string): "default" | "secondary" | "destructi
 
 export default async function ResultsPage({ params }: { params: Promise<{ scanId: string }> }) {
   const { scanId } = await params;
-  const report = getScan(scanId);
+  const report = await getScan(scanId);
   if (!report) notFound();
 
   return (

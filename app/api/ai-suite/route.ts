@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { randomUUID } from "node:crypto";
-import { USER_COOKIE } from "@/lib/session";
+import { resolveRequestIdentity } from "@/lib/request-identity";
 import { consumeFeature, canUseFeature, resetIfNeeded } from "@/lib/usage";
 import { generateAiSuite } from "@/lib/ai/engine";
 import { getAiResult, getOrCreateUser, getScan, getUsage, saveAiResult, setUsage } from "@/lib/store";
@@ -11,31 +10,31 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "scanId is required" }, { status: 400 });
   }
 
-  const cookieUser = request.cookies.get(USER_COOKIE)?.value;
-  const userId = cookieUser || randomUUID();
-  const user = getOrCreateUser(userId);
+  const identity = await resolveRequestIdentity(request);
+  const userId = identity.userId;
+  const user = await getOrCreateUser(userId);
 
-  let usage = resetIfNeeded(getUsage(userId), user.plan);
+  let usage = resetIfNeeded(await getUsage(userId), user.plan);
   const permission = canUseFeature(usage, "ai");
   if (!permission.ok) {
     return NextResponse.json({ error: permission.reason, usage }, { status: 429 });
   }
 
-  const existing = getAiResult(body.scanId);
+  const existing = await getAiResult(body.scanId);
   if (existing) {
     return NextResponse.json({ result: existing, cached: true, usage });
   }
 
-  const scan = getScan(body.scanId);
+  const scan = await getScan(body.scanId);
   if (!scan) {
     return NextResponse.json({ error: "Scan not found" }, { status: 404 });
   }
 
   const result = await generateAiSuite(scan);
-  saveAiResult(result);
+  await saveAiResult(result, userId);
 
   usage = consumeFeature(usage, "ai");
-  setUsage(usage);
+  await setUsage(usage);
 
   return NextResponse.json({ result, usage, cached: false });
 }

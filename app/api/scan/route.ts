@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runAudit } from "@/lib/seo/engine";
-import { USER_COOKIE } from "@/lib/session";
+import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
 import { consumeFeature, canUseFeature, resetIfNeeded } from "@/lib/usage";
 import { getOrCreateUser, getUsage, saveScan, setUsage } from "@/lib/store";
-import { randomUUID } from "node:crypto";
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { url?: string };
@@ -12,39 +11,25 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "URL is required" }, { status: 400 });
   }
 
-  const cookieUser = request.cookies.get(USER_COOKIE)?.value;
-  const userId = cookieUser || randomUUID();
-  const user = getOrCreateUser(userId);
+  const identity = await resolveRequestIdentity(request);
+  const userId = identity.userId;
+  const user = await getOrCreateUser(userId);
 
-  let usage = resetIfNeeded(getUsage(userId), user.plan);
+  let usage = resetIfNeeded(await getUsage(userId), user.plan);
   const permission = canUseFeature(usage, "scan");
   if (!permission.ok) {
     const denied = NextResponse.json({ error: permission.reason, usage }, { status: 429 });
-    if (!cookieUser) {
-      denied.cookies.set(USER_COOKIE, userId, {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        path: "/",
-      });
-    }
+    setAnonymousIdentityCookie(denied, identity);
     return denied;
   }
 
   const report = await runAudit(rawUrl, userId);
-  saveScan(report);
+  await saveScan(report);
 
   usage = consumeFeature(usage, "scan");
-  setUsage(usage);
+  await setUsage(usage);
 
   const response = NextResponse.json({ scanId: report.scanId, status: report.status, usage });
-  if (!cookieUser) {
-    response.cookies.set(USER_COOKIE, userId, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-    });
-  }
+  setAnonymousIdentityCookie(response, identity);
   return response;
 }

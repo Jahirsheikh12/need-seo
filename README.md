@@ -7,6 +7,7 @@ Production-focused SEO platform scaffold built with Next.js App Router.
 - Single URL SEO audit engine with 27+ checks and weighted scoring
 - Bulk scan and compare APIs
 - AI Suite API (AEO/GEO/PSEO + fallback model)
+- Better Auth sign-up/sign-in flows with session-aware navigation
 - Pricing and entitlement layer (mock checkout + Dodo webhook consumer)
 - Shareable reports and export links (R2-ready)
 - Utility tool workspace for all planned tool routes
@@ -16,8 +17,8 @@ Production-focused SEO platform scaffold built with Next.js App Router.
 ## Stack
 
 - Next.js 16 + TypeScript
-- Better Auth route wiring (`/api/auth/[...all]`)
-- Convex schema scaffold (`/convex/schema.ts`)
+- Better Auth route wiring + UI flows (`/api/auth/[...all]`, `/sign-in`, `/sign-up`)
+- Convex-backed persistence with fallback store (`/lib/store.ts`, `/convex/*.ts`)
 - Dodo webhook handler (`/api/webhooks/dodo`)
 - Cloudflare R2 adapter (`lib/storage/r2.ts`)
 - OpenAI Responses API integration (`lib/ai/engine.ts`)
@@ -36,10 +37,16 @@ Open [http://localhost:3000](http://localhost:3000).
 Copy `.env.example` values below into your local `.env.local`:
 
 - `NEXT_PUBLIC_APP_URL=http://localhost:3000`
+- `BETTER_AUTH_SECRET=change-me-in-production`
+- `NEXT_PUBLIC_CONVEX_URL=`
+- `CONVEX_URL=`
+- `CONVEX_ADMIN_KEY=`
 - `GOOGLE_PAGESPEED_API_KEY=`
 - `OPENAI_API_KEY=`
 - `BILLING_MODE=mock`
-- `DODO_WEBHOOK_SECRET=`
+- `DODO_PAYMENTS_API_KEY=`
+- `DODO_PAYMENTS_ENVIRONMENT=test_mode`
+- `DODO_PAYMENTS_WEBHOOK_KEY=`
 - `DODO_PRO_PRODUCT_ID=`
 - `DODO_AI_PRODUCT_ID=`
 - `R2_ACCOUNT_ID=`
@@ -54,6 +61,7 @@ Copy `.env.example` values below into your local `.env.local`:
 - `/` scanner landing page
 - `/results/[scanId]`
 - `/dashboard`
+- `/sign-in`, `/sign-up`
 - `/pricing`, `/privacy`, `/terms`
 - `/settings/account`, `/settings/billing`
 - `/share/[token]`
@@ -61,6 +69,7 @@ Copy `.env.example` values below into your local `.env.local`:
 
 ## Important Notes
 
-- Billing checkout uses mock mode unless you wire Dodo live checkout endpoint details.
-- Better Auth and Convex are scaffolded; persistence migration from in-memory store to Convex is the next production step.
+- Billing checkout uses mock mode by default, and live Dodo checkout when `BILLING_MODE` is not `mock` and Dodo keys are configured.
+- `/dashboard` and `/settings/*` require a valid Better Auth session.
+- Persistence automatically uses Convex when `CONVEX_URL` or `NEXT_PUBLIC_CONVEX_URL` is set.
 - Report/share/export storage is in-memory by default and upgrades automatically to R2 when env vars are set.

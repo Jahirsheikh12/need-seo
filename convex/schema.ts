@@ -11,17 +11,52 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.number(),
   }).index("by_external_id", ["externalId"]),
-  scans: defineTable({
+
+  usage_counters: defineTable({
     userId: v.string(),
-    url: v.string(),
-    normalizedUrl: v.string(),
-    status: v.string(),
-    overallScore: v.number(),
-    critical: v.number(),
-    warnings: v.number(),
-    passed: v.number(),
-    completedAt: v.number(),
+    periodKey: v.string(),
+    scansUsedThisMonth: v.number(),
+    bulkRunsUsedThisMonth: v.number(),
+    aiCreditsUsedThisMonth: v.number(),
+    tier: v.union(v.literal("FREE"), v.literal("PRO"), v.literal("AI")),
   }).index("by_user", ["userId"]),
+
+  scans: defineTable({
+    scanId: v.string(),
+    userId: v.string(),
+    completedAt: v.number(),
+    status: v.string(),
+    reportJson: v.string(),
+  })
+    .index("by_scan_id", ["scanId"])
+    .index("by_user", ["userId"]),
+
+  ai_results: defineTable({
+    scanId: v.string(),
+    userId: v.string(),
+    generatedAt: v.number(),
+    resultJson: v.string(),
+  }).index("by_scan_id", ["scanId"]),
+
+  share_tokens: defineTable({
+    token: v.string(),
+    scanId: v.string(),
+    userId: v.string(),
+    createdAt: v.number(),
+    expiresAt: v.optional(v.number()),
+  }).index("by_token", ["token"]),
+
+  exports: defineTable({
+    exportId: v.string(),
+    userId: v.string(),
+    scanId: v.string(),
+    format: v.union(v.literal("md"), v.literal("json")),
+    r2Key: v.optional(v.string()),
+    body: v.optional(v.string()),
+    expiresAt: v.number(),
+    createdAt: v.number(),
+  }).index("by_export_id", ["exportId"]),
+
   subscriptions: defineTable({
     userId: v.string(),
     provider: v.literal("dodo"),
@@ -32,20 +67,18 @@ export default defineSchema({
     currentPeriodStart: v.number(),
     currentPeriodEnd: v.number(),
     updatedAt: v.number(),
-  }).index("by_user", ["userId"]),
-  usage_counters: defineTable({
-    userId: v.string(),
-    periodKey: v.string(),
-    scansUsedThisMonth: v.number(),
-    bulkRunsUsedThisMonth: v.number(),
-    aiCreditsUsedThisMonth: v.number(),
-    tier: v.union(v.literal("FREE"), v.literal("PRO"), v.literal("AI")),
-  }).index("by_user", ["userId"]),
+  })
+    .index("by_user", ["userId"])
+    .index("by_subscription", ["subscriptionId"]),
+
   webhook_events: defineTable({
+    eventId: v.string(),
     provider: v.literal("dodo"),
     eventType: v.string(),
+    rawPayload: v.string(),
     signatureValid: v.boolean(),
     processed: v.boolean(),
     createdAt: v.number(),
-  }),
+    error: v.optional(v.string()),
+  }).index("by_event_id", ["eventId"]),
 });

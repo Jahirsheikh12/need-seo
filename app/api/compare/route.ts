@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { randomUUID } from "node:crypto";
 import { PLAN_LIMITS } from "@/lib/plans";
 import { runAudit } from "@/lib/seo/engine";
-import { USER_COOKIE } from "@/lib/session";
+import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
 import { getOrCreateUser, saveScan } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
@@ -12,14 +11,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "At least 2 URLs are required" }, { status: 400 });
   }
 
-  const cookieUser = request.cookies.get(USER_COOKIE)?.value;
-  const userId = cookieUser || randomUUID();
-  const user = getOrCreateUser(userId);
+  const identity = await resolveRequestIdentity(request);
+  const userId = identity.userId;
+  const user = await getOrCreateUser(userId);
   const targetUrls = urls.slice(0, PLAN_LIMITS[user.plan].compareMaxUrls);
 
   const reports = await Promise.all(targetUrls.map((url) => runAudit(url, userId)));
   for (const report of reports) {
-    saveScan(report);
+    await saveScan(report);
   }
 
   const sorted = [...reports].sort((a, b) => b.overallScore - a.overallScore);
@@ -41,14 +40,7 @@ export async function POST(request: NextRequest) {
     })),
   });
 
-  if (!cookieUser) {
-    response.cookies.set(USER_COOKIE, userId, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-    });
-  }
+  setAnonymousIdentityCookie(response, identity);
 
   return response;
 }

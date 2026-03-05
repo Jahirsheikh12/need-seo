@@ -1,4 +1,5 @@
 import type { PlanTier } from "@/lib/contracts";
+import { env } from "@/lib/env";
 
 export const PLAN_LIMITS: Record<
   PlanTier,
@@ -53,8 +54,8 @@ export const PLAN_DISPLAY: Record<PlanTier, { name: string; price: string; descr
 
 export function planFromDodoProduct(productId: string | undefined): PlanTier {
   if (!productId) return "FREE";
-  const pro = process.env.DODO_PRO_PRODUCT_ID;
-  const ai = process.env.DODO_AI_PRODUCT_ID;
+  const pro = env.dodoProProductId;
+  const ai = env.dodoAiProductId;
   if (ai && productId === ai) return "AI";
   if (pro && productId === pro) return "PRO";
   return "FREE";

@@ -11,9 +11,9 @@ function variantForSeverity(severity: string): "default" | "secondary" | "destru
 
 export default async function SharedReportPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const shared = getShareToken(token);
+  const shared = await getShareToken(token);
   if (!shared) notFound();
-  const report = getScan(shared.scanId);
+  const report = await getScan(shared.scanId);
   if (!report) notFound();
 
   return (

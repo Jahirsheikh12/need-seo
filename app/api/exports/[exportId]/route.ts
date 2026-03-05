@@ -4,7 +4,7 @@ import { getSignedDownloadUrl } from "@/lib/storage/r2";
 
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ exportId: string }> }) {
   const { exportId } = await params;
-  const artifact = getExport(exportId);
+  const artifact = await getExport(exportId);
   if (!artifact) {
     return NextResponse.json({ error: "Export not found" }, { status: 404 });
   }

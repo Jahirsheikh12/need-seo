@@ -45,6 +45,18 @@ function applySecurityHeaders(response: NextResponse): NextResponse {
 export function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
   const isRateLimitedPath = ["/api/scan", "/api/bulk-scan", "/api/compare", "/api/ai-suite"].includes(path);
+  const isProtectedPath = path === "/dashboard" || path.startsWith("/settings");
+
+  if (isProtectedPath) {
+    const hasAuthSession =
+      request.cookies.has("better-auth.session_token") || request.cookies.has("__Secure-better-auth.session_token");
+    if (!hasAuthSession) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = "/sign-in";
+      redirectUrl.searchParams.set("next", `${path}${request.nextUrl.search}`);
+      return applySecurityHeaders(NextResponse.redirect(redirectUrl));
+    }
+  }
 
   if (isRateLimitedPath) {
     const key = `${getClientIp(request)}:${path}`;

@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { randomUUID } from "node:crypto";
-import { USER_COOKIE } from "@/lib/session";
+import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
 import { createReportExport } from "@/lib/exporter";
 import { getScan, getOrCreateUser } from "@/lib/store";
 
@@ -10,11 +9,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "scanId is required" }, { status: 400 });
   }
 
-  const cookieUser = request.cookies.get(USER_COOKIE)?.value;
-  const userId = cookieUser || randomUUID();
-  getOrCreateUser(userId);
+  const identity = await resolveRequestIdentity(request);
+  const userId = identity.userId;
+  await getOrCreateUser(userId);
 
-  const scan = getScan(body.scanId);
+  const scan = await getScan(body.scanId);
   if (!scan) {
     return NextResponse.json({ error: "Scan not found" }, { status: 404 });
   }
@@ -25,15 +24,7 @@ export async function POST(request: NextRequest) {
 
   const artifact = await createReportExport(scan, body.format ?? "md");
   const response = NextResponse.json({ exportId: artifact.id, downloadUrl: `/api/exports/${artifact.id}` });
-
-  if (!cookieUser) {
-    response.cookies.set(USER_COOKIE, userId, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-    });
-  }
+  setAnonymousIdentityCookie(response, identity);
 
   return response;
 }

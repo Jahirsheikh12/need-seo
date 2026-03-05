@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { requireAuthSession } from "@/lib/auth-session";
 import { currentUserContext } from "@/lib/user-context";
 import { listScansByUser } from "@/lib/store";
 
 export default async function DashboardPage() {
-  const { user, usage } = await currentUserContext();
-  const scans = listScansByUser(user.id);
+  const session = await requireAuthSession("/dashboard");
+  const { user, usage } = await currentUserContext({ userId: session.userId });
+  const scans = await listScansByUser(user.id);
 
   return (
     <div className="space-y-6">
@@ -14,6 +16,7 @@ export default async function DashboardPage() {
         <div>
           <h1 className="text-3xl font-semibold text-slate-900">Dashboard</h1>
           <p className="text-sm text-slate-600">Plan: {user.plan} · Monthly usage and scan history</p>
+          <p className="text-xs text-slate-500">Signed in as {session.email ?? session.userId}</p>
         </div>
         <Button asChild>
           <Link href="/">Run new scan</Link>

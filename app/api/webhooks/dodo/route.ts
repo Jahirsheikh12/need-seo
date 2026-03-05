@@ -1,51 +1,48 @@
 import { NextRequest, NextResponse } from "next/server";
-import { env } from "@/lib/env";
-import { mapPlanFromEvent, parseDodoPayload, toWebhookAudit } from "@/lib/billing/dodo";
+import { extractSubscriptionEvent, toWebhookAudit } from "@/lib/billing/dodo";
+import { getDodoClient } from "@/lib/billing/dodo-client";
 import { saveWebhookEvent, updateUserPlan, upsertSubscription } from "@/lib/store";
-import { verifyHmacSha256 } from "@/lib/security";
 
 export async function POST(request: NextRequest) {
   const raw = await request.text();
-  const signature = request.headers.get("x-dodo-signature");
-  const signatureValid = env.dodoWebhookSecret
-    ? verifyHmacSha256(raw, signature, env.dodoWebhookSecret)
-    : true;
+  const headers = Object.fromEntries(request.headers.entries());
 
-  const payload = parseDodoPayload(raw);
-  const eventType = payload.type ?? "unknown";
-  const audit = toWebhookAudit(raw, signatureValid, eventType);
-
-  if (!signatureValid) {
-    saveWebhookEvent({ ...audit, processed: false, error: "Invalid signature" });
-    return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
-  }
+  let signatureValid = true;
+  let eventType = "unknown";
+  let parsedEvent: { type: string; data?: unknown } | null = null;
 
   try {
-    const userId = payload.data?.metadata?.userId;
-    const plan = mapPlanFromEvent(payload);
+    const dodo = getDodoClient();
+    const event = dodo.webhooks.unwrap(raw, { headers });
+    parsedEvent = event;
+    eventType = event.type;
+  } catch (error) {
+    signatureValid = false;
+    const audit = toWebhookAudit(raw, signatureValid, eventType);
+    await saveWebhookEvent({
+      ...audit,
+      processed: false,
+      error: error instanceof Error ? error.message : "Invalid signature",
+    });
+    return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 });
+  }
 
-    if (userId) {
-      updateUserPlan(userId, plan);
+  const audit = toWebhookAudit(raw, signatureValid, eventType);
+
+  try {
+    const extracted = parsedEvent ? extractSubscriptionEvent(parsedEvent) : {};
+    if (extracted.userId && extracted.plan) {
+      await updateUserPlan(extracted.userId, extracted.plan);
     }
 
-    if (payload.data?.subscription_id && payload.data?.customer_id && userId) {
-      upsertSubscription({
-        userId,
-        provider: "dodo",
-        customerId: payload.data.customer_id,
-        subscriptionId: payload.data.subscription_id,
-        status: payload.data.status ?? "active",
-        plan,
-        currentPeriodStart: payload.data.current_period_start ?? Date.now(),
-        currentPeriodEnd: payload.data.current_period_end ?? Date.now() + 30 * 24 * 60 * 60 * 1000,
-        updatedAt: Date.now(),
-      });
+    if (extracted.subscription) {
+      await upsertSubscription(extracted.subscription);
     }
 
-    saveWebhookEvent({ ...audit, processed: true });
+    await saveWebhookEvent({ ...audit, processed: true });
     return NextResponse.json({ ok: true });
   } catch (error) {
-    saveWebhookEvent({
+    await saveWebhookEvent({
       ...audit,
       processed: false,
       error: error instanceof Error ? error.message : "Processing failed",

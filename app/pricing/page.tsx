@@ -8,7 +8,7 @@ export default async function PricingPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-semibold text-slate-900">Pricing</h1>
-        <p className="text-sm text-slate-600">Plan upgrades run in mock mode by default. Wire Dodo live checkout when ready.</p>
+        <p className="text-sm text-slate-600">Plan upgrades use Dodo checkout in live mode, or instant switch in mock mode.</p>
       </div>
       <PricingGrid currentPlan={user.plan} />
     </div>

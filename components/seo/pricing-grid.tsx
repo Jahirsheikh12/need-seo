@@ -27,10 +27,18 @@ export function PricingGrid({ currentPlan }: { currentPlan: PlanTier }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ tier }),
       });
-      const payload = (await response.json().catch(() => ({}))) as { error?: string; message?: string };
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+        checkoutUrl?: string;
+      };
       if (!response.ok) {
         setMessage(payload.error ?? "Upgrade failed");
       } else {
+        if (payload.checkoutUrl) {
+          window.location.assign(payload.checkoutUrl);
+          return;
+        }
         setMessage(payload.message ?? `Plan switched to ${tier}`);
         window.location.reload();
       }

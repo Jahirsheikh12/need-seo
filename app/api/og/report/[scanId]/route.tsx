@@ -3,7 +3,7 @@ import { getScan } from "@/lib/store";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ scanId: string }> }) {
   const { scanId } = await params;
-  const report = getScan(scanId);
+  const report = await getScan(scanId);
 
   if (!report) {
     return new ImageResponse(
