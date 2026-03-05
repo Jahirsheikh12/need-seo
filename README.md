@@ -77,6 +77,23 @@ Copy `.env.example` values below into your local `.env.local`:
 - `OPS_QUEUE_BACKLOG_THRESHOLD=50`
 - `OPS_FAILED_JOBS_THRESHOLD=10`
 
+For production deploys, use `.env.production.example` as the baseline template.
+
+## Ops Preflight
+
+```bash
+# local environment preflight (production target)
+bun run ops:preflight
+
+# staging strictness profile
+bun run ops:preflight:staging
+```
+
+Internal endpoint:
+
+- `GET /api/internal/ops/preflight?target=production`
+- Auth: `Authorization: Bearer <BILLING_RECONCILE_TOKEN>` (or `X-Reconcile-Token`)
+
 ## Route Coverage
 
 - `/` scanner landing page
@@ -130,13 +147,19 @@ Copy `.env.example` values below into your local `.env.local`:
 curl -X POST "$APP_URL/api/internal/billing/reconcile" \
   -H "Authorization: Bearer $BILLING_RECONCILE_TOKEN" \
   -H "Content-Type: application/json" \
-  --data '{"refreshProvider":true}'
+  --data '{"refreshProvider":true,"dryRun":false}'
+
+# Dry-run all users (no writes)
+curl -X POST "$APP_URL/api/internal/billing/reconcile" \
+  -H "Authorization: Bearer $BILLING_RECONCILE_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data '{"refreshProvider":true,"dryRun":true}'
 
 # Reconcile one user without provider refresh
 curl -X POST "$APP_URL/api/internal/billing/reconcile" \
   -H "Authorization: Bearer $BILLING_RECONCILE_TOKEN" \
   -H "Content-Type: application/json" \
-  --data '{"userId":"<user-id>","refreshProvider":false}'
+  --data '{"userId":"<user-id>","refreshProvider":false,"dryRun":true}'
 ```
 
 ### Expected Response Codes
@@ -145,6 +168,10 @@ curl -X POST "$APP_URL/api/internal/billing/reconcile" \
 - `401`: missing/invalid token
 - `429`: route rate limit triggered (check `Retry-After` and `x-ratelimit-*` headers)
 - `503`: required secret env var not configured
+
+## Production Runbook
+
+See full launch and cutover checklist: `docs/PRODUCTION_LAUNCH_RUNBOOK.md`.
 
 ### Operational Notes
 

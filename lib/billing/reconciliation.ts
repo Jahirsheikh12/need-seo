@@ -37,7 +37,7 @@ export async function reconcileUserEntitlement(userId: string): Promise<{
 
 export async function reconcileUserEntitlementWithOptions(
   userId: string,
-  options: { refreshProvider: boolean },
+  options: { refreshProvider: boolean; dryRun?: boolean },
 ): Promise<{
   user: UserProfile;
   expectedPlan: PlanTier;
@@ -56,8 +56,17 @@ export async function reconcileUserEntitlementWithOptions(
   const user = await getOrCreateUser(userId);
   const subscription = await getLatestSubscriptionByUser(userId);
   const expectedPlan = effectivePlanForSubscription(subscription, Date.now());
+  const changed = user.plan !== expectedPlan;
 
-  const nextUser = user.plan === expectedPlan ? user : await updateUserPlan(userId, expectedPlan);
+  if (options.dryRun) {
+    return {
+      user,
+      expectedPlan,
+      changed,
+    };
+  }
+
+  const nextUser = changed ? await updateUserPlan(userId, expectedPlan) : user;
 
   const usage = await getUsage(userId);
   if (usage.tier !== expectedPlan) {
@@ -78,7 +87,22 @@ export async function reconcileAllEntitlements(): Promise<{
   syncFailed: number;
   syncErrors: Array<{ subscriptionId: string; error: string }>;
 }> {
-  const syncResult = await syncSubscriptionsFromProvider();
+  return reconcileAllEntitlementsWithOptions({ refreshProvider: true, dryRun: false });
+}
+
+export async function reconcileAllEntitlementsWithOptions(options: {
+  refreshProvider: boolean;
+  dryRun: boolean;
+}): Promise<{
+  checked: number;
+  changed: number;
+  synced: number;
+  syncFailed: number;
+  syncErrors: Array<{ subscriptionId: string; error: string }>;
+}> {
+  const syncResult = options.refreshProvider
+    ? await syncSubscriptionsFromProvider()
+    : { synced: 0, failed: 0, touchedUserIds: [], errors: [] };
   const users = await listUsers();
   const subscriptions = await listSubscriptions();
   const userIds = Array.from(
@@ -87,7 +111,7 @@ export async function reconcileAllEntitlements(): Promise<{
 
   let changed = 0;
   for (const userId of userIds) {
-    const result = await reconcileUserEntitlementWithOptions(userId, { refreshProvider: false });
+    const result = await reconcileUserEntitlementWithOptions(userId, { refreshProvider: false, dryRun: options.dryRun });
     if (result.changed) {
       changed += 1;
     }

@@ -6,6 +6,7 @@ import { recordOpsEvent } from "@/lib/observability";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
 import { getDodoClient } from "@/lib/billing/dodo-client";
+import { liveBillingConfigErrors } from "@/lib/billing/live-config";
 import { getOrCreateUser, updateUserPlan } from "@/lib/store";
 
 const VALID_TIERS: PlanTier[] = ["PRO", "AI"];
@@ -57,6 +58,15 @@ export async function POST(request: NextRequest) {
   await getOrCreateUser(userId);
   await recordOpsEvent({ route, event: "checkout_started", userId, metadata: { tier: body.tier, mode: env.billingMode } });
 
+  if (env.billingMode !== "mock" && env.billingMode !== "live") {
+    const response = NextResponse.json(
+      { error: `Unsupported BILLING_MODE '${env.billingMode}'. Use 'mock' or 'live'.` },
+      { status: 500 },
+    );
+    applyRateLimitHeaders(response, rateGate.headers);
+    return response;
+  }
+
   if (env.billingMode === "mock") {
     await updateUserPlan(userId, body.tier);
     const responseBody = {
@@ -89,10 +99,11 @@ export async function POST(request: NextRequest) {
     applyRateLimitHeaders(response, rateGate.headers);
     return response;
   }
-  if (!env.dodoApiKey) {
+  const configErrors = liveBillingConfigErrors({ requireProductIds: false });
+  if (configErrors.length > 0) {
     const response = NextResponse.json(
-      { error: "DODO_PAYMENTS_API_KEY is required for live checkout mode." },
-      { status: 500 },
+      { error: "Live billing is misconfigured.", details: configErrors },
+      { status: 503 },
     );
     applyRateLimitHeaders(response, rateGate.headers);
     return response;

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { reconcileUserEntitlement } from "@/lib/billing/reconciliation";
 import { extractSubscriptionEvent, getWebhookEventId, toWebhookAudit } from "@/lib/billing/dodo";
 import { getDodoClient } from "@/lib/billing/dodo-client";
+import { liveBillingConfigErrors } from "@/lib/billing/live-config";
+import { env } from "@/lib/env";
 import { recordOpsEvent } from "@/lib/observability";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { getWebhookEventById, saveWebhookEvent, updateUserPlan, upsertSubscription } from "@/lib/store";
@@ -14,6 +16,37 @@ export async function POST(request: NextRequest) {
   });
   if (!rateGate.ok) {
     return createRateLimitExceededResponse("/api/webhooks/dodo", rateGate.headers);
+  }
+
+  if (env.billingMode !== "live") {
+    await recordOpsEvent({
+      route: "/api/webhooks/dodo",
+      event: "webhook_ignored_non_live_mode",
+      level: "warn",
+      metadata: { billingMode: env.billingMode },
+    });
+    return applyRateLimitHeaders(
+      NextResponse.json({
+        ok: true,
+        ignored: true,
+        reason: "BILLING_MODE is not live.",
+      }),
+      rateGate.headers,
+    );
+  }
+
+  const configErrors = liveBillingConfigErrors({ requireWebhookKey: true });
+  if (configErrors.length > 0) {
+    await recordOpsEvent({
+      route: "/api/webhooks/dodo",
+      event: "webhook_live_config_invalid",
+      level: "error",
+      metadata: { errors: configErrors },
+    });
+    return applyRateLimitHeaders(
+      NextResponse.json({ error: "Live billing is misconfigured.", details: configErrors }, { status: 503 }),
+      rateGate.headers,
+    );
   }
 
   const raw = await request.text();

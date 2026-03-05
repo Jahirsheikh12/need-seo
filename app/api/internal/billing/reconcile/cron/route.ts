@@ -1,16 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { reconcileAllEntitlements } from "@/lib/billing/reconciliation";
+import { reconcileAllEntitlementsWithOptions } from "@/lib/billing/reconciliation";
+import { liveBillingConfigErrors } from "@/lib/billing/live-config";
 import { env } from "@/lib/env";
+import { extractBearerOrHeaderToken } from "@/lib/internal-auth";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
-
-function requestToken(request: NextRequest): string | undefined {
-  const headerValue = request.headers.get("x-cron-secret") ?? request.headers.get("authorization") ?? "";
-  if (!headerValue) return undefined;
-  if (headerValue.toLowerCase().startsWith("bearer ")) {
-    return headerValue.slice(7).trim() || undefined;
-  }
-  return headerValue.trim() || undefined;
-}
 
 export async function GET(request: NextRequest) {
   const rateGate = await enforceRouteRateLimit({
@@ -30,12 +23,22 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const token = requestToken(request);
+  const token = extractBearerOrHeaderToken(request, "x-cron-secret");
   if (!token || token !== secret) {
     return applyRateLimitHeaders(NextResponse.json({ error: "Unauthorized" }, { status: 401 }), rateGate.headers);
   }
 
-  const result = await reconcileAllEntitlements();
+  if (env.billingMode === "live") {
+    const configErrors = liveBillingConfigErrors({ requireWebhookKey: false });
+    if (configErrors.length > 0) {
+      return applyRateLimitHeaders(
+        NextResponse.json({ error: "Live billing is misconfigured.", details: configErrors }, { status: 503 }),
+        rateGate.headers,
+      );
+    }
+  }
+
+  const result = await reconcileAllEntitlementsWithOptions({ refreshProvider: true, dryRun: false });
   return applyRateLimitHeaders(
     NextResponse.json({
       ok: true,

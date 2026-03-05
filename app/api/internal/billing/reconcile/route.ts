@@ -1,15 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { reconcileAllEntitlements, reconcileUserEntitlementWithOptions } from "@/lib/billing/reconciliation";
+import { reconcileAllEntitlementsWithOptions, reconcileUserEntitlementWithOptions } from "@/lib/billing/reconciliation";
+import { liveBillingConfigErrors } from "@/lib/billing/live-config";
 import { env } from "@/lib/env";
+import { extractBearerOrHeaderToken } from "@/lib/internal-auth";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 
-function requestToken(request: NextRequest): string | undefined {
-  const headerValue = request.headers.get("x-reconcile-token") ?? request.headers.get("authorization") ?? "";
-  if (!headerValue) return undefined;
-  if (headerValue.toLowerCase().startsWith("bearer ")) {
-    return headerValue.slice(7).trim() || undefined;
+function asBoolean(value: unknown, fallback: boolean): boolean {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "true") return true;
+    if (normalized === "false") return false;
   }
-  return headerValue.trim() || undefined;
+  return fallback;
 }
 
 export async function POST(request: NextRequest) {
@@ -29,22 +32,38 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const token = requestToken(request);
+  const token = extractBearerOrHeaderToken(request, "x-reconcile-token");
   if (!token || token !== env.billingReconcileToken) {
     return applyRateLimitHeaders(NextResponse.json({ error: "Unauthorized" }, { status: 401 }), rateGate.headers);
   }
 
-  const body = (await request.json().catch(() => ({}))) as { userId?: string; refreshProvider?: boolean };
-  const refreshProvider = body.refreshProvider ?? true;
+  const body = (await request.json().catch(() => ({}))) as {
+    userId?: string;
+    refreshProvider?: boolean | string;
+    dryRun?: boolean | string;
+  };
+  const refreshProvider = asBoolean(body.refreshProvider, true);
+  const dryRun = asBoolean(body.dryRun, false);
+
+  if (refreshProvider && env.billingMode === "live") {
+    const configErrors = liveBillingConfigErrors({ requireWebhookKey: false });
+    if (configErrors.length > 0) {
+      return applyRateLimitHeaders(
+        NextResponse.json({ error: "Live billing is misconfigured.", details: configErrors }, { status: 503 }),
+        rateGate.headers,
+      );
+    }
+  }
 
   if (body.userId) {
-    const result = await reconcileUserEntitlementWithOptions(body.userId, { refreshProvider });
+    const result = await reconcileUserEntitlementWithOptions(body.userId, { refreshProvider, dryRun });
     return applyRateLimitHeaders(
       NextResponse.json({
         ok: true,
         scope: "user",
         checked: 1,
         changed: result.changed ? 1 : 0,
+        dryRun,
         refreshProvider,
         userId: body.userId,
         expectedPlan: result.expectedPlan,
@@ -54,11 +73,13 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const result = await reconcileAllEntitlements();
+  const result = await reconcileAllEntitlementsWithOptions({ refreshProvider, dryRun });
   return applyRateLimitHeaders(
     NextResponse.json({
       ok: true,
       scope: "all",
+      dryRun,
+      refreshProvider,
       checked: result.checked,
       changed: result.changed,
       synced: result.synced,
