@@ -33,6 +33,18 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
+## E2E Tests
+
+```bash
+# one-time browser install
+npx playwright install chromium
+
+# run Playwright E2E suite
+bun run test:e2e
+```
+
+E2E configuration runs app server at `http://127.0.0.1:3020` with test-safe internal tokens.
+
 ## Environment Variables
 
 Copy `.env.example` values below into your local `.env.local`:
@@ -58,6 +70,12 @@ Copy `.env.example` values below into your local `.env.local`:
 - `R2_BUCKET=`
 - `R2_REGION=auto`
 - `R2_PUBLIC_BASE_URL=`
+- `OPS_ALERT_WEBHOOK_URL=`
+- `OPS_WINDOW_MINUTES=30`
+- `OPS_MIN_EVENTS_FOR_ALERT=20`
+- `OPS_ERROR_RATE_THRESHOLD=0.05`
+- `OPS_QUEUE_BACKLOG_THRESHOLD=50`
+- `OPS_FAILED_JOBS_THRESHOLD=10`
 
 ## Route Coverage
 
@@ -82,6 +100,7 @@ Copy `.env.example` values below into your local `.env.local`:
 
 - Cron schedule is configured in `vercel.json` to call `/api/internal/billing/reconcile/cron` every 6 hours.
 - Cron schedule is also configured to call `/api/internal/jobs/process` every 5 minutes.
+- Cron schedule is also configured to call `/api/internal/ops/alerts/cron` every 10 minutes.
 - Set `CRON_SECRET` in Vercel Project Environment Variables.
 - Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`, which is verified by the cron endpoint.
 - Keep `CRON_SECRET` different from `BILLING_RECONCILE_TOKEN` for least-privilege separation.
@@ -93,6 +112,8 @@ Copy `.env.example` values below into your local `.env.local`:
 - Async worker path: `GET /api/internal/jobs/process`
 - Ops telemetry path: `GET /api/internal/ops/rate-limits`
 - Ops lifecycle events: `GET /api/internal/ops/events`
+- Ops health snapshot: `GET /api/internal/ops/health`
+- Ops alert cron: `GET /api/internal/ops/alerts/cron`
 
 ### Required Security Headers
 

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { TOOL_CONFIG, type ToolSlug } from "@/lib/tools";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -26,6 +27,7 @@ export function ToolWorkbench({ slug, initialScanId }: { slug: ToolSlug; initial
   const [secondary, setSecondary] = useState("");
   const [output, setOutput] = useState<string>("");
   const [pending, setPending] = useState(false);
+  const [asyncMode, setAsyncMode] = useState(true);
 
   const meta = TOOL_CONFIG[slug];
 
@@ -37,6 +39,40 @@ export function ToolWorkbench({ slug, initialScanId }: { slug: ToolSlug; initial
     return "Use this utility to generate or analyze SEO artifacts.";
   }, [slug]);
 
+  const supportsAsync = slug === "bulk" || slug === "compare" || slug === "ai-suite";
+
+  function buildIdempotencyKey(): string {
+    return `${slug}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+
+  async function pollJobUntilTerminal(pollUrl: string): Promise<Record<string, unknown>> {
+    const maxPolls = 60;
+    for (let attempt = 0; attempt < maxPolls; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      const response = await fetch(pollUrl, {
+        headers: {
+          "cache-control": "no-store",
+        },
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        job?: { status?: string };
+      };
+
+      if (!response.ok) {
+        return payload as Record<string, unknown>;
+      }
+
+      setOutput(pretty({ ...payload, pollAttempt: attempt + 1 }));
+      const status = payload.job?.status;
+      if (status === "COMPLETED" || status === "FAILED") {
+        return payload as Record<string, unknown>;
+      }
+    }
+
+    return { error: "Polling timed out before job reached terminal status." };
+  }
+
   async function run() {
     setPending(true);
     try {
@@ -44,28 +80,52 @@ export function ToolWorkbench({ slug, initialScanId }: { slug: ToolSlug; initial
         const urls = lineList(primary);
         const response = await fetch("/api/bulk-scan", {
           method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ urls }),
+          headers: {
+            "content-type": "application/json",
+            "Idempotency-Key": buildIdempotencyKey(),
+          },
+          body: JSON.stringify({ urls, async: supportsAsync && asyncMode }),
         });
-        setOutput(pretty(await response.json()));
+        const payload = (await response.json().catch(() => ({}))) as { async?: boolean; pollUrl?: string };
+        setOutput(pretty(payload));
+        if (payload.async && payload.pollUrl) {
+          const finalPayload = await pollJobUntilTerminal(payload.pollUrl);
+          setOutput(pretty(finalPayload));
+        }
       } else if (slug === "compare") {
         const urls = lineList(primary);
         const response = await fetch("/api/compare", {
           method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ urls }),
+          headers: {
+            "content-type": "application/json",
+            "Idempotency-Key": buildIdempotencyKey(),
+          },
+          body: JSON.stringify({ urls, async: supportsAsync && asyncMode }),
         });
-        setOutput(pretty(await response.json()));
+        const payload = (await response.json().catch(() => ({}))) as { async?: boolean; pollUrl?: string };
+        setOutput(pretty(payload));
+        if (payload.async && payload.pollUrl) {
+          const finalPayload = await pollJobUntilTerminal(payload.pollUrl);
+          setOutput(pretty(finalPayload));
+        }
       } else if (slug === "vitals") {
         const response = await fetch(`/api/vitals?url=${encodeURIComponent(primary)}`);
         setOutput(pretty(await response.json()));
       } else if (slug === "ai-suite") {
         const response = await fetch("/api/ai-suite", {
           method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ scanId: primary }),
+          headers: {
+            "content-type": "application/json",
+            "Idempotency-Key": buildIdempotencyKey(),
+          },
+          body: JSON.stringify({ scanId: primary, async: supportsAsync && asyncMode }),
         });
-        setOutput(pretty(await response.json()));
+        const payload = (await response.json().catch(() => ({}))) as { async?: boolean; pollUrl?: string };
+        setOutput(pretty(payload));
+        if (payload.async && payload.pollUrl) {
+          const finalPayload = await pollJobUntilTerminal(payload.pollUrl);
+          setOutput(pretty(finalPayload));
+        }
       } else {
         const response = await fetch(`/api/tools/${slug}`, {
           method: "POST",
@@ -110,6 +170,12 @@ export function ToolWorkbench({ slug, initialScanId }: { slug: ToolSlug; initial
             onChange={(event) => setSecondary(event.target.value)}
             placeholder="Secondary input (optional)"
           />
+          {supportsAsync ? (
+            <div className="flex items-center gap-2">
+              <Switch checked={asyncMode} onCheckedChange={setAsyncMode} />
+              <p className="text-xs text-slate-600">Run in background async mode</p>
+            </div>
+          ) : null}
           <p className="text-xs text-slate-500">{helperText}</p>
           <Button onClick={run} disabled={pending}>
             {pending ? "Running..." : "Run tool"}

@@ -50,4 +50,37 @@ describe("tool engine contract", () => {
       }),
     ).toThrow("Input is too large.");
   });
+
+  it("supports sitemap metadata syntax per URL line", () => {
+    const result = runUtilityTool("sitemap-generator", {
+      primary: "https://example.com/|2026-03-05|daily|0.9",
+    });
+
+    expect(result.output).toContain("<lastmod>2026-03-05</lastmod>");
+    expect(result.output).toContain("<changefreq>daily</changefreq>");
+    expect(result.output).toContain("<priority>0.9</priority>");
+  });
+
+  it("supports redirect output formats", () => {
+    const result = runUtilityTool("redirects", {
+      primary: "/old,/new,302",
+      secondary: "format=netlify",
+    });
+    expect(result.output).toBe("/old /new 302!");
+  });
+
+  it("adds top keyword analytics", () => {
+    const result = runUtilityTool("keyword-density", {
+      primary: "SEO strategy helps SEO content grow rankings and strategy clarity.",
+      secondary: "keyword=seo",
+    });
+    const parsed = JSON.parse(result.output) as {
+      keyword?: string;
+      topKeywords?: Array<{ keyword?: string }>;
+    };
+
+    expect(parsed.keyword).toBe("seo");
+    expect(Array.isArray(parsed.topKeywords)).toBe(true);
+    expect(parsed.topKeywords?.length).toBeGreaterThan(0);
+  });
 });

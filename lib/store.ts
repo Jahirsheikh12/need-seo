@@ -103,6 +103,8 @@ async function convexFunction<T>(name: string, args: unknown): Promise<T> {
       return (await client.query(api.asyncJobs.listByUser, args as never)) as T;
     case "asyncJobs:listReady":
       return (await client.query(api.asyncJobs.listReady, args as never)) as T;
+    case "asyncJobs:listAll":
+      return (await client.query(api.asyncJobs.listAll, args as never)) as T;
     case "aiResults:save":
       return (await client.mutation(api.aiResults.save, args as never)) as T;
     case "aiResults:getByScanId":
@@ -501,6 +503,16 @@ export async function listReadyAsyncJobs(nowTs: number, limit = 20): Promise<Asy
     .filter((job) => job.nextRunAt <= nowTs && (job.status === "QUEUED" || job.status === "RETRY"))
     .sort((left, right) => left.nextRunAt - right.nextRunAt)
     .slice(0, Math.min(Math.max(limit, 1), 100));
+}
+
+export async function listAsyncJobs(limit = 500): Promise<AsyncJobRecord[]> {
+  if (useConvex) {
+    return await convexFunction<AsyncJobRecord[]>("asyncJobs:listAll", { limit });
+  }
+
+  return Array.from(db().asyncJobs.values())
+    .sort((left, right) => right.updatedAt - left.updatedAt)
+    .slice(0, Math.min(Math.max(limit, 1), 2000));
 }
 
 export async function saveAiResult(result: AISuiteResult, userId: string): Promise<void> {

@@ -112,3 +112,27 @@ export const listReady = queryGeneric(async (ctx, args: { nowTs: number; limit: 
       completedAt: row.completedAt,
     }));
 });
+
+export const listAll = queryGeneric(async (ctx, args: { limit?: number }) => {
+  const limit = Math.min(Math.max(args.limit ?? 500, 1), 2000);
+  const rows = await ctx.db.query("async_jobs").withIndex("by_next_run").collect();
+  return rows
+    .sort((left, right) => right.updatedAt - left.updatedAt)
+    .slice(0, limit)
+    .map((row) => ({
+      id: row.jobId,
+      userId: row.userId,
+      type: row.type,
+      status: row.status,
+      payloadJson: row.payloadJson,
+      outputJson: row.outputJson,
+      attempts: row.attempts,
+      maxAttempts: row.maxAttempts,
+      nextRunAt: row.nextRunAt,
+      lastError: row.lastError,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      startedAt: row.startedAt,
+      completedAt: row.completedAt,
+    }));
+});

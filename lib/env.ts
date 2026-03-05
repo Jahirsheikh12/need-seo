@@ -1,3 +1,13 @@
+function intFromEnv(value: string | undefined, fallback: number): number {
+  const parsed = Number.parseInt(value ?? "", 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function floatFromEnv(value: string | undefined, fallback: number): number {
+  const parsed = Number.parseFloat(value ?? "");
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
 export const env = {
   appUrl: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
   convexUrl: process.env.CONVEX_URL ?? process.env.NEXT_PUBLIC_CONVEX_URL,
@@ -18,4 +28,10 @@ export const env = {
   r2Bucket: process.env.R2_BUCKET,
   r2PublicBaseUrl: process.env.R2_PUBLIC_BASE_URL,
   r2Region: process.env.R2_REGION ?? "auto",
+  opsAlertWebhookUrl: process.env.OPS_ALERT_WEBHOOK_URL,
+  opsWindowMinutes: intFromEnv(process.env.OPS_WINDOW_MINUTES, 30),
+  opsMinEventsForAlert: intFromEnv(process.env.OPS_MIN_EVENTS_FOR_ALERT, 20),
+  opsErrorRateThreshold: floatFromEnv(process.env.OPS_ERROR_RATE_THRESHOLD, 0.05),
+  opsQueueBacklogThreshold: intFromEnv(process.env.OPS_QUEUE_BACKLOG_THRESHOLD, 50),
+  opsFailedJobsThreshold: intFromEnv(process.env.OPS_FAILED_JOBS_THRESHOLD, 10),
 };
