@@ -7,22 +7,43 @@ function isPrivateIPv4(ip: string): boolean {
   const parts = ip.split(".").map(Number);
   if (parts.length !== 4 || parts.some((n) => Number.isNaN(n))) return true;
   const [a, b] = parts;
+  if (a === 0) return true;
   if (a === 10) return true;
   if (a === 127) return true;
   if (a === 172 && b >= 16 && b <= 31) return true;
   if (a === 192 && b === 168) return true;
   if (a === 169 && b === 254) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a === 198 && (b === 18 || b === 19)) return true;
+  if (a >= 224) return true;
   return false;
 }
 
 function isPrivateIPv6(ip: string): boolean {
-  return ip === "::1" || ip.startsWith("fc") || ip.startsWith("fd") || ip.startsWith("fe80");
+  const normalized = ip.toLowerCase();
+  return (
+    normalized === "::1" ||
+    normalized === "::" ||
+    normalized.startsWith("fc") ||
+    normalized.startsWith("fd") ||
+    normalized.startsWith("fe80")
+  );
+}
+
+function isRedirectStatus(status: number): boolean {
+  return status >= 300 && status < 400;
 }
 
 export function normalizeUrl(raw: string): string {
   const input = raw.trim();
-  const withProto = /^https?:\/\//i.test(input) ? input : `https://${input}`;
+  const withProto = /^[a-z][a-z0-9+\-.]*:\/\//i.test(input) ? input : `https://${input}`;
   const parsed = new URL(withProto);
+  if (!["http:", "https:"].includes(parsed.protocol)) {
+    throw new Error("Only HTTP and HTTPS URLs are allowed");
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("Username/password in URL is not allowed");
+  }
   parsed.hash = "";
   if (!parsed.pathname) parsed.pathname = "/";
   return parsed.toString();
@@ -57,4 +78,31 @@ export async function assertSafeFetchUrl(url: string): Promise<void> {
       }
     }
   }
+}
+
+export async function fetchWithSafeRedirects(
+  input: string,
+  init: RequestInit = {},
+  maxRedirects = 5,
+): Promise<Response> {
+  let current = input;
+  for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    await assertSafeFetchUrl(current);
+    const response = await fetch(current, { ...init, redirect: "manual" });
+    if (!isRedirectStatus(response.status)) {
+      if (response.url && response.url !== current) {
+        await assertSafeFetchUrl(response.url);
+      }
+      return response;
+    }
+
+    const location = response.headers.get("location");
+    if (!location) {
+      return response;
+    }
+
+    current = new URL(location, current).toString();
+  }
+
+  throw new Error(`Too many redirects (>${maxRedirects})`);
 }

@@ -1,0 +1,67 @@
+import { beforeEach, describe, expect, it } from "bun:test";
+import { NextRequest } from "next/server";
+import { GET as getExportRoute } from "../../app/api/exports/[exportId]/route";
+import { GET as getShareRoute } from "../../app/api/reports/share/[token]/route";
+import { saveExport, saveShareToken } from "../../lib/store";
+
+function resetInMemoryStore() {
+  (globalThis as { __seoPlatformDb?: unknown }).__seoPlatformDb = undefined;
+}
+
+describe("report links contract", () => {
+  beforeEach(() => {
+    resetInMemoryStore();
+  });
+
+  it("returns 410 when export artifact is expired", async () => {
+    const exportId = "export-expired";
+    await saveExport({
+      id: exportId,
+      userId: "user-1",
+      scanId: "scan-1",
+      format: "json",
+      body: JSON.stringify({ ok: true }),
+      createdAt: Date.now() - 5_000,
+      expiresAt: Date.now() - 1_000,
+    });
+
+    const request = new NextRequest(`http://localhost/api/exports/${exportId}`, {
+      headers: { cookie: "seo_uid=user-1" },
+    });
+    const response = await getExportRoute(request, { params: Promise.resolve({ exportId }) });
+
+    expect(response.status).toBe(410);
+    const payload = (await response.json()) as { error?: string };
+    expect(payload.error).toBe("Export link expired");
+  });
+
+  it("returns 403 when export belongs to another user", async () => {
+    const exportId = "export-foreign";
+    await saveExport({
+      id: exportId,
+      userId: "owner-user",
+      scanId: "scan-2",
+      format: "json",
+      body: JSON.stringify({ ok: true }),
+      createdAt: Date.now() - 5_000,
+      expiresAt: Date.now() + 60_000,
+    });
+
+    const request = new NextRequest(`http://localhost/api/exports/${exportId}`, {
+      headers: { cookie: "seo_uid=other-user" },
+    });
+    const response = await getExportRoute(request, { params: Promise.resolve({ exportId }) });
+
+    expect(response.status).toBe(403);
+  });
+
+  it("returns 404 for invalid or expired share tokens", async () => {
+    const share = await saveShareToken("scan-3", "user-1", -1);
+    const request = new NextRequest(`http://localhost/api/reports/share/${share.token}`);
+    const response = await getShareRoute(request, { params: Promise.resolve({ token: share.token }) });
+
+    expect(response.status).toBe(404);
+    const payload = (await response.json()) as { error?: string };
+    expect(payload.error).toBe("Invalid or expired token");
+  });
+});

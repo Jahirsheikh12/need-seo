@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { ToolWorkbench } from "@/components/seo/tool-workbench";
+import { ToolPanel } from "@/components/seo/tool-panels";
 import { TOOL_CONFIG, type ToolSlug } from "@/lib/tools";
 
 export default async function ToolPage({
@@ -18,13 +18,5 @@ export default async function ToolPage({
 
   const slug = tool as ToolSlug;
 
-  return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-3xl font-semibold text-slate-900">{TOOL_CONFIG[slug].title}</h1>
-        <p className="text-sm text-slate-600">{TOOL_CONFIG[slug].description}</p>
-      </div>
-      <ToolWorkbench slug={slug} initialScanId={scanId} />
-    </div>
-  );
+  return <ToolPanel slug={slug} initialScanId={scanId} />;
 }

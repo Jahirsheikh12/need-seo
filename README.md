@@ -113,6 +113,7 @@ Copy `.env.example` values below into your local `.env.local`:
 - Ops telemetry path: `GET /api/internal/ops/rate-limits`
 - Ops lifecycle events: `GET /api/internal/ops/events`
 - Ops health snapshot: `GET /api/internal/ops/health`
+- Ops launch preflight: `GET /api/internal/ops/preflight?target=production`
 - Ops alert cron: `GET /api/internal/ops/alerts/cron`
 
 ### Required Security Headers

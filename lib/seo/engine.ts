@@ -2,7 +2,7 @@ import { load } from "cheerio";
 import { randomUUID } from "node:crypto";
 import type { AuditReport, CheckCategory, CheckResult, Severity } from "@/lib/contracts";
 import { fetchPsiMetrics, type PsiSnapshot } from "@/lib/seo/psi";
-import { assertSafeFetchUrl, normalizeUrl } from "@/lib/url";
+import { fetchWithSafeRedirects, normalizeUrl } from "@/lib/url";
 
 export type CrawlArtifacts = {
   html: string;
@@ -43,27 +43,32 @@ function check(
 }
 
 async function headReachable(url: string): Promise<boolean> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6_000);
   try {
-    const response = await fetch(url, {
+    const response = await fetchWithSafeRedirects(url, {
       method: "HEAD",
       headers: { "User-Agent": "my-seo-platform/1.0" },
       cache: "no-store",
+      signal: controller.signal,
     });
     return response.ok;
   } catch {
     return false;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
 export async function crawlUrl(inputUrl: string): Promise<CrawlArtifacts> {
   const normalized = normalizeUrl(inputUrl);
-  await assertSafeFetchUrl(normalized);
 
   const start = Date.now();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20_000);
-
-  const response = await fetch(normalized, {
+  let response: Response;
+  try {
+    response = await fetchWithSafeRedirects(normalized, {
       method: "GET",
       cache: "no-store",
       signal: controller.signal,
@@ -72,7 +77,9 @@ export async function crawlUrl(inputUrl: string): Promise<CrawlArtifacts> {
         Accept: "text/html,application/xhtml+xml",
       },
     });
-  clearTimeout(timeout);
+  } finally {
+    clearTimeout(timeout);
+  }
 
   const html = await response.text();
   const end = Date.now();
