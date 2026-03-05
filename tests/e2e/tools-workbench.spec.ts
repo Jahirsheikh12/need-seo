@@ -4,7 +4,7 @@ test("generates word counter output from tools workbench", async ({ page }) => {
   await page.goto("/word-counter");
 
   await expect(page.getByRole("heading", { name: "Word Counter" })).toBeVisible();
-  await page.getByPlaceholder("Primary input").fill("This is a test sentence.");
+  await page.locator("textarea").first().fill("This is a test sentence.");
   await page.getByRole("button", { name: "Run tool" }).click();
 
   const output = page.locator("pre");
