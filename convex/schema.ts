@@ -74,6 +74,33 @@ export default defineSchema({
     .index("by_job_id", ["jobId"])
     .index("by_user", ["userId"]),
 
+  async_jobs: defineTable({
+    jobId: v.string(),
+    userId: v.string(),
+    type: v.union(v.literal("SCAN"), v.literal("BULK_SCAN"), v.literal("COMPARE"), v.literal("AI_SUITE")),
+    status: v.union(
+      v.literal("QUEUED"),
+      v.literal("RUNNING"),
+      v.literal("RETRY"),
+      v.literal("COMPLETED"),
+      v.literal("FAILED"),
+    ),
+    payloadJson: v.string(),
+    outputJson: v.optional(v.string()),
+    attempts: v.number(),
+    maxAttempts: v.number(),
+    nextRunAt: v.number(),
+    lastError: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    startedAt: v.optional(v.number()),
+    completedAt: v.optional(v.number()),
+  })
+    .index("by_job_id", ["jobId"])
+    .index("by_user", ["userId"])
+    .index("by_next_run", ["nextRunAt"])
+    .index("by_status", ["status"]),
+
   ai_results: defineTable({
     scanId: v.string(),
     userId: v.string(),

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
+import { createAsyncJob } from "@/lib/async-jobs";
 import { beginIdempotentRequest, commitIdempotentRequest } from "@/lib/idempotency";
 import { recordOpsEvent } from "@/lib/observability";
 import { PLAN_LIMITS } from "@/lib/plans";
@@ -7,10 +8,10 @@ import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRat
 import { runAudit } from "@/lib/seo/engine";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
 import { consumeFeature, canUseFeature, resetIfNeeded } from "@/lib/usage";
-import { getOrCreateUser, getUsage, saveBulkJob, saveScan, setUsage } from "@/lib/store";
+import { getOrCreateUser, getUsage, saveAsyncJob, saveBulkJob, saveScan, setUsage } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as { urls?: string[] };
+  const body = (await request.json().catch(() => ({}))) as { urls?: string[]; async?: boolean };
   const urls = (body.urls ?? []).map((url) => url.trim()).filter(Boolean);
   if (!urls.length) {
     return NextResponse.json({ error: "At least one URL is required" }, { status: 400 });
@@ -59,6 +60,45 @@ export async function POST(request: NextRequest) {
     const denied = NextResponse.json({ error: permission.reason, usage }, { status: 429 });
     setAnonymousIdentityCookie(denied, identity);
     return denied;
+  }
+
+  if (body.async === true) {
+    usage = consumeFeature(usage, "bulk");
+    await setUsage(usage);
+
+    const job = createAsyncJob({
+      userId,
+      type: "BULK_SCAN",
+      payload: { urls: targetUrls },
+    });
+    await saveAsyncJob(job);
+
+    const payload = {
+      async: true,
+      jobId: job.id,
+      status: job.status,
+      pollUrl: `/api/jobs/${job.id}`,
+      usage,
+    };
+    await commitIdempotentRequest({
+      route,
+      userId,
+      key: idempotency.key,
+      payloadHash: idempotency.payloadHash,
+      statusCode: 202,
+      responseBody: payload,
+    });
+    await recordOpsEvent({
+      route,
+      event: "bulk_scan_queued",
+      userId,
+      metadata: { jobId: job.id, urls: targetUrls.length },
+    });
+
+    const accepted = NextResponse.json(payload, { status: 202 });
+    applyRateLimitHeaders(accepted, rateGate.headers);
+    setAnonymousIdentityCookie(accepted, identity);
+    return accepted;
   }
 
   await recordOpsEvent({ route, event: "bulk_scan_started", userId, metadata: { urls: targetUrls.length } });

@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createAsyncJob } from "@/lib/async-jobs";
 import { beginIdempotentRequest, commitIdempotentRequest } from "@/lib/idempotency";
 import { recordOpsEvent } from "@/lib/observability";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
 import { consumeFeature, canUseFeature, resetIfNeeded } from "@/lib/usage";
 import { generateAiSuite } from "@/lib/ai/engine";
-import { getAiResult, getOrCreateUser, getScan, getUsage, saveAiResult, setUsage } from "@/lib/store";
+import { getAiResult, getOrCreateUser, getScan, getUsage, saveAiResult, saveAsyncJob, setUsage } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as { scanId?: string };
+  const body = (await request.json().catch(() => ({}))) as { scanId?: string; async?: boolean };
   if (!body.scanId) {
     return NextResponse.json({ error: "scanId is required" }, { status: 400 });
   }
@@ -73,6 +74,45 @@ export async function POST(request: NextRequest) {
     applyRateLimitHeaders(notFound, rateGate.headers);
     setAnonymousIdentityCookie(notFound, identity);
     return notFound;
+  }
+
+  if (body.async === true) {
+    usage = consumeFeature(usage, "ai");
+    await setUsage(usage);
+
+    const job = createAsyncJob({
+      userId,
+      type: "AI_SUITE",
+      payload: { scanId: body.scanId },
+    });
+    await saveAsyncJob(job);
+    await recordOpsEvent({
+      route,
+      event: "ai_suite_queued",
+      userId,
+      metadata: { jobId: job.id, scanId: body.scanId },
+    });
+
+    const payload = {
+      async: true,
+      jobId: job.id,
+      status: job.status,
+      pollUrl: `/api/jobs/${job.id}`,
+      usage,
+    };
+    await commitIdempotentRequest({
+      route,
+      userId,
+      key: idempotency.key,
+      payloadHash: idempotency.payloadHash,
+      statusCode: 202,
+      responseBody: payload,
+    });
+
+    const accepted = NextResponse.json(payload, { status: 202 });
+    applyRateLimitHeaders(accepted, rateGate.headers);
+    setAnonymousIdentityCookie(accepted, identity);
+    return accepted;
   }
 
   await recordOpsEvent({ route, event: "ai_suite_started", userId, metadata: { scanId: body.scanId } });

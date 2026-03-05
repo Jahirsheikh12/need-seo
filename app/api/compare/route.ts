@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
+import { createAsyncJob } from "@/lib/async-jobs";
 import { beginIdempotentRequest, commitIdempotentRequest } from "@/lib/idempotency";
 import { recordOpsEvent } from "@/lib/observability";
 import { PLAN_LIMITS } from "@/lib/plans";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { runAudit } from "@/lib/seo/engine";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
-import { getOrCreateUser, saveCompareJob, saveScan } from "@/lib/store";
+import { getOrCreateUser, saveAsyncJob, saveCompareJob, saveScan } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as { urls?: string[] };
+  const body = (await request.json().catch(() => ({}))) as { urls?: string[]; async?: boolean };
   const urls = (body.urls ?? []).map((url) => url.trim()).filter(Boolean);
   if (urls.length < 2) {
     return NextResponse.json({ error: "At least 2 URLs are required" }, { status: 400 });
@@ -49,6 +50,37 @@ export async function POST(request: NextRequest) {
 
   const user = await getOrCreateUser(userId);
   const targetUrls = urls.slice(0, PLAN_LIMITS[user.plan].compareMaxUrls);
+
+  if (body.async === true) {
+    const job = createAsyncJob({
+      userId,
+      type: "COMPARE",
+      payload: { urls: targetUrls },
+    });
+    await saveAsyncJob(job);
+    await recordOpsEvent({ route, event: "compare_queued", userId, metadata: { jobId: job.id, urls: targetUrls.length } });
+
+    const payload = {
+      async: true,
+      jobId: job.id,
+      status: job.status,
+      pollUrl: `/api/jobs/${job.id}`,
+    };
+    await commitIdempotentRequest({
+      route,
+      userId,
+      key: idempotency.key,
+      payloadHash: idempotency.payloadHash,
+      statusCode: 202,
+      responseBody: payload,
+    });
+
+    const accepted = NextResponse.json(payload, { status: 202 });
+    applyRateLimitHeaders(accepted, rateGate.headers);
+    setAnonymousIdentityCookie(accepted, identity);
+    return accepted;
+  }
+
   await recordOpsEvent({ route, event: "compare_started", userId, metadata: { urls: targetUrls.length } });
 
   const jobId = randomUUID();

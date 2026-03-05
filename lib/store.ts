@@ -3,6 +3,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { api } from "@/convex/_generated/api";
 import type {
   AISuiteResult,
+  AsyncJobRecord,
   AuditReport,
   BulkJobRecord,
   CompareJobRecord,
@@ -28,6 +29,7 @@ type DbState = {
   scanChecks: Map<string, ScanCheckRecord[]>;
   bulkJobs: Map<string, BulkJobRecord>;
   compareJobs: Map<string, CompareJobRecord>;
+  asyncJobs: Map<string, AsyncJobRecord>;
   subscriptions: Map<string, SubscriptionRecord>;
   shareTokens: Map<string, ShareTokenRecord>;
   exports: Map<string, ExportArtifact>;
@@ -93,6 +95,14 @@ async function convexFunction<T>(name: string, args: unknown): Promise<T> {
       return (await client.mutation(api.compareJobs.save, args as never)) as T;
     case "compareJobs:listByUser":
       return (await client.query(api.compareJobs.listByUser, args as never)) as T;
+    case "asyncJobs:save":
+      return (await client.mutation(api.asyncJobs.save, args as never)) as T;
+    case "asyncJobs:getByJobId":
+      return (await client.query(api.asyncJobs.getByJobId, args as never)) as T;
+    case "asyncJobs:listByUser":
+      return (await client.query(api.asyncJobs.listByUser, args as never)) as T;
+    case "asyncJobs:listReady":
+      return (await client.query(api.asyncJobs.listReady, args as never)) as T;
     case "aiResults:save":
       return (await client.mutation(api.aiResults.save, args as never)) as T;
     case "aiResults:getByScanId":
@@ -141,6 +151,7 @@ function createState(): DbState {
     scanChecks: new Map(),
     bulkJobs: new Map(),
     compareJobs: new Map(),
+    asyncJobs: new Map(),
     subscriptions: new Map(),
     shareTokens: new Map(),
     exports: new Map(),
@@ -436,6 +447,60 @@ export async function listCompareJobsByUser(userId: string): Promise<CompareJobR
   return Array.from(db().compareJobs.values())
     .filter((job) => job.userId === userId)
     .sort((left, right) => right.updatedAt - left.updatedAt);
+}
+
+export async function saveAsyncJob(job: AsyncJobRecord): Promise<void> {
+  if (useConvex) {
+    await convexFunction("asyncJobs:save", {
+      jobId: job.id,
+      userId: job.userId,
+      type: job.type,
+      status: job.status,
+      payloadJson: job.payloadJson,
+      outputJson: job.outputJson,
+      attempts: job.attempts,
+      maxAttempts: job.maxAttempts,
+      nextRunAt: job.nextRunAt,
+      lastError: job.lastError,
+      createdAt: job.createdAt,
+      updatedAt: job.updatedAt,
+      startedAt: job.startedAt,
+      completedAt: job.completedAt,
+    });
+    return;
+  }
+
+  db().asyncJobs.set(job.id, job);
+}
+
+export async function getAsyncJob(jobId: string): Promise<AsyncJobRecord | undefined> {
+  if (useConvex) {
+    const row = await convexFunction<AsyncJobRecord | null>("asyncJobs:getByJobId", { jobId });
+    return row ?? undefined;
+  }
+
+  return db().asyncJobs.get(jobId);
+}
+
+export async function listAsyncJobsByUser(userId: string): Promise<AsyncJobRecord[]> {
+  if (useConvex) {
+    return await convexFunction<AsyncJobRecord[]>("asyncJobs:listByUser", { userId });
+  }
+
+  return Array.from(db().asyncJobs.values())
+    .filter((job) => job.userId === userId)
+    .sort((left, right) => right.updatedAt - left.updatedAt);
+}
+
+export async function listReadyAsyncJobs(nowTs: number, limit = 20): Promise<AsyncJobRecord[]> {
+  if (useConvex) {
+    return await convexFunction<AsyncJobRecord[]>("asyncJobs:listReady", { nowTs, limit });
+  }
+
+  return Array.from(db().asyncJobs.values())
+    .filter((job) => job.nextRunAt <= nowTs && (job.status === "QUEUED" || job.status === "RETRY"))
+    .sort((left, right) => left.nextRunAt - right.nextRunAt)
+    .slice(0, Math.min(Math.max(limit, 1), 100));
 }
 
 export async function saveAiResult(result: AISuiteResult, userId: string): Promise<void> {

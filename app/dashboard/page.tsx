@@ -3,15 +3,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { requireAuthSession } from "@/lib/auth-session";
 import { currentUserContext } from "@/lib/user-context";
-import { listBulkJobsByUser, listCompareJobsByUser, listScansByUser } from "@/lib/store";
+import { listAsyncJobsByUser, listBulkJobsByUser, listCompareJobsByUser, listScansByUser } from "@/lib/store";
 
 export default async function DashboardPage() {
   const session = await requireAuthSession("/dashboard");
   const { user, usage } = await currentUserContext({ userId: session.userId });
-  const [scans, bulkJobs, compareJobs] = await Promise.all([
+  const [scans, bulkJobs, compareJobs, asyncJobs] = await Promise.all([
     listScansByUser(user.id),
     listBulkJobsByUser(user.id),
     listCompareJobsByUser(user.id),
+    listAsyncJobsByUser(user.id),
   ]);
 
   return (
@@ -119,6 +120,30 @@ export default async function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Async Jobs</CardTitle>
+          <CardDescription>Queued/running/retry job orchestration state.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {asyncJobs.length === 0 ? (
+            <p className="text-sm text-slate-600">No async jobs yet.</p>
+          ) : (
+            asyncJobs.slice(0, 12).map((job) => (
+              <div key={job.id} className="rounded-xl border border-slate-200 p-3">
+                <p className="text-sm font-medium text-slate-900">
+                  {job.type} · {job.status}
+                </p>
+                <p className="text-xs text-slate-500">
+                  Attempts: {job.attempts}/{job.maxAttempts} · Next run: {new Date(job.nextRunAt).toLocaleString()}
+                </p>
+                {job.lastError ? <p className="mt-1 text-xs text-red-600">{job.lastError}</p> : null}
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

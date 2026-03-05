@@ -192,3 +192,23 @@ export interface OpsEvent {
   metadataJson?: string;
   createdAt: number;
 }
+
+export type AsyncJobType = "SCAN" | "BULK_SCAN" | "COMPARE" | "AI_SUITE";
+export type AsyncJobStatus = "QUEUED" | "RUNNING" | "RETRY" | "COMPLETED" | "FAILED";
+
+export interface AsyncJobRecord {
+  id: string;
+  userId: string;
+  type: AsyncJobType;
+  status: AsyncJobStatus;
+  payloadJson: string;
+  outputJson?: string;
+  attempts: number;
+  maxAttempts: number;
+  nextRunAt: number;
+  lastError?: string;
+  createdAt: number;
+  updatedAt: number;
+  startedAt?: number;
+  completedAt?: number;
+}

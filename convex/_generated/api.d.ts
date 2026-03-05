@@ -9,6 +9,7 @@
  */
 
 import type * as aiResults from "../aiResults.js";
+import type * as asyncJobs from "../asyncJobs.js";
 import type * as authRecords from "../authRecords.js";
 import type * as bulkJobs from "../bulkJobs.js";
 import type * as compareJobs from "../compareJobs.js";
@@ -32,6 +33,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   aiResults: typeof aiResults;
+  asyncJobs: typeof asyncJobs;
   authRecords: typeof authRecords;
   bulkJobs: typeof bulkJobs;
   compareJobs: typeof compareJobs;

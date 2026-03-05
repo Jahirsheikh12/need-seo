@@ -81,6 +81,7 @@ Copy `.env.example` values below into your local `.env.local`:
 ## Vercel Cron Setup
 
 - Cron schedule is configured in `vercel.json` to call `/api/internal/billing/reconcile/cron` every 6 hours.
+- Cron schedule is also configured to call `/api/internal/jobs/process` every 5 minutes.
 - Set `CRON_SECRET` in Vercel Project Environment Variables.
 - Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`, which is verified by the cron endpoint.
 - Keep `CRON_SECRET` different from `BILLING_RECONCILE_TOKEN` for least-privilege separation.
@@ -89,6 +90,7 @@ Copy `.env.example` values below into your local `.env.local`:
 
 - Automatic path: `GET /api/internal/billing/reconcile/cron`
 - Manual path: `POST /api/internal/billing/reconcile`
+- Async worker path: `GET /api/internal/jobs/process`
 - Ops telemetry path: `GET /api/internal/ops/rate-limits`
 - Ops lifecycle events: `GET /api/internal/ops/events`
 
@@ -139,3 +141,10 @@ curl -X POST "$APP_URL/api/internal/billing/reconcile" \
 - Send header `Idempotency-Key: <unique-key>` to safely retry requests without duplicate processing.
 - Replay responses include `x-idempotency-status: replayed`.
 - Same key with a different payload returns `409` and `x-idempotency-status: conflict`.
+
+## Async Job Orchestration
+
+- `POST /api/scan`, `POST /api/bulk-scan`, `POST /api/compare`, and `POST /api/ai-suite` accept `{"async": true}` in request body.
+- Async enqueue responses return `202` with `jobId` and `pollUrl`.
+- Poll status at `GET /api/jobs/[jobId]`.
+- Worker processing runs through `GET /api/internal/jobs/process` (token protected).
