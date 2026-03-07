@@ -8,6 +8,8 @@ export default defineSchema({
     name: v.optional(v.string()),
     locale: v.string(),
     plan: v.union(v.literal("FREE"), v.literal("PRO"), v.literal("AI")),
+    aiProviderPreference: v.optional(v.union(v.literal("system"), v.literal("openai"), v.literal("openrouter"))),
+    aiModelPreference: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
   }).index("by_external_id", ["externalId"]),

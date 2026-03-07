@@ -116,7 +116,7 @@ export async function POST(request: NextRequest) {
   }
 
   await recordOpsEvent({ route, event: "ai_suite_started", userId, metadata: { scanId: body.scanId } });
-  const result = await generateAiSuite(scan);
+  const result = await generateAiSuite(scan, user.aiPreferences);
   await saveAiResult(result, userId);
 
   usage = consumeFeature(usage, "ai");

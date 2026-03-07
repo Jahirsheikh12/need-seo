@@ -66,12 +66,20 @@ export interface AISuiteResult {
   generatedAt: number;
 }
 
+export type AiPreferenceProvider = "system" | "openai" | "openrouter";
+
+export interface UserAiPreferences {
+  provider: AiPreferenceProvider;
+  model?: string;
+}
+
 export interface UserProfile {
   id: string;
   email?: string;
   name?: string;
   locale: string;
   plan: PlanTier;
+  aiPreferences: UserAiPreferences;
   createdAt: number;
   updatedAt: number;
 }

@@ -1,6 +1,9 @@
-import OpenAI from "openai";
+import { generateObject } from "ai";
+import { createOpenAI } from "@ai-sdk/openai";
+import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { z } from "zod";
-import type { AISuiteResult, AuditReport } from "@/lib/contracts";
+import type { AISuiteResult, AuditReport, UserAiPreferences } from "@/lib/contracts";
+import { resolveAiProviderConfig } from "@/lib/ai/provider";
 import { env } from "@/lib/env";
 
 const aiSchema = z.object({
@@ -45,79 +48,65 @@ function fallbackAi(report: AuditReport): AISuiteResult {
   };
 }
 
-export async function generateAiSuite(report: AuditReport): Promise<AISuiteResult> {
-  if (!env.openAiApiKey) {
+export async function generateAiSuite(report: AuditReport, preferences?: UserAiPreferences): Promise<AISuiteResult> {
+  const providerConfig = resolveAiProviderConfig({
+    aiProvider: env.aiProvider,
+    aiModel: env.aiModel,
+    openAiApiKey: env.openAiApiKey,
+    openAiModel: env.openAiModel,
+    openRouterApiKey: env.openRouterApiKey,
+    openRouterModel: env.openRouterModel,
+    openRouterSiteUrl: env.openRouterSiteUrl,
+    openRouterAppName: env.openRouterAppName,
+  }, preferences);
+
+  if (!providerConfig.apiKey) {
     return fallbackAi(report);
   }
 
   try {
-    const client = new OpenAI({ apiKey: env.openAiApiKey });
-    const response = await client.responses.create({
-      model: "gpt-4.1-mini",
-      input: [
-        {
-          role: "system",
-          content:
-            "You are an SEO and AI search expert. Return strict JSON only. Score 0-100. Provide concise recommendations.",
-        },
-        {
-          role: "user",
-          content: JSON.stringify({
-            normalizedUrl: report.normalizedUrl,
-            overallScore: report.overallScore,
-            summary: report.summary,
-            categoryScores: report.categoryScores,
-            topIssues: report.checks
-              .filter((item) => item.severity !== "GOOD")
-              .slice(0, 10)
-              .map((item) => ({
-                title: item.title,
-                severity: item.severity,
-                category: item.category,
-                recommendation: item.recommendation,
-              })),
-          }),
-        },
-      ],
-      text: {
-        format: {
-          type: "json_schema",
-          name: "ai_suite_result",
-          schema: {
-            type: "object",
-            additionalProperties: false,
-            properties: {
-              aeoScore: { type: "number", minimum: 0, maximum: 100 },
-              geoScore: { type: "number", minimum: 0, maximum: 100 },
-              pseoScore: { type: "number", minimum: 0, maximum: 100 },
-              aiVisibilityScore: { type: "number", minimum: 0, maximum: 100 },
-              citationsLikelihood: { type: "string", enum: ["LOW", "MEDIUM", "HIGH"] },
-              recommendations: {
-                type: "array",
-                items: { type: "string" },
-                minItems: 3,
-                maxItems: 8,
-              },
+    const model =
+      providerConfig.provider === "openrouter"
+        ? createOpenRouter({
+            apiKey: providerConfig.apiKey,
+            compatibility: "strict",
+            headers: {
+              ...(providerConfig.openRouterSiteUrl ? { "HTTP-Referer": providerConfig.openRouterSiteUrl } : {}),
+              ...(providerConfig.openRouterAppName ? { "X-Title": providerConfig.openRouterAppName } : {}),
             },
-            required: [
-              "aeoScore",
-              "geoScore",
-              "pseoScore",
-              "aiVisibilityScore",
-              "citationsLikelihood",
-              "recommendations",
-            ],
-          },
-        },
-      },
-    });
+          })(providerConfig.model, {
+            plugins: [{ id: "response-healing" }],
+          })
+        : createOpenAI({
+            apiKey: providerConfig.apiKey,
+          })(providerConfig.model);
 
-    const text = response.output_text;
-    const parsed = aiSchema.parse(JSON.parse(text));
+    const result = await generateObject({
+      model,
+      schema: aiSchema,
+      schemaName: "ai_suite_result",
+      system:
+        "You are an SEO and AI search expert. Return valid structured output only. Score every field from 0 to 100 and keep recommendations concise and actionable.",
+      prompt: JSON.stringify({
+        normalizedUrl: report.normalizedUrl,
+        overallScore: report.overallScore,
+        summary: report.summary,
+        categoryScores: report.categoryScores,
+        topIssues: report.checks
+          .filter((item) => item.severity !== "GOOD")
+          .slice(0, 10)
+          .map((item) => ({
+            title: item.title,
+            severity: item.severity,
+            category: item.category,
+            recommendation: item.recommendation,
+          })),
+      }),
+    });
     return {
-      ...parsed,
+      ...result.object,
       scanId: report.scanId,
-      model: response.model,
+      model: `${providerConfig.provider}:${providerConfig.model}`,
       generatedAt: Date.now(),
     };
   } catch {

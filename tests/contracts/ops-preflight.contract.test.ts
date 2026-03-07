@@ -9,6 +9,8 @@ describe("ops preflight contracts", () => {
         betterAuthSecret: "a".repeat(48),
         convexUrl: "https://example.convex.cloud",
         convexAdminKey: "admin-key",
+        aiProvider: "openai",
+        openAiModel: "gpt-4.1-mini",
         openAiApiKey: "sk-live-123",
         pagespeedApiKey: "psi-key",
         billingMode: "live",
@@ -56,12 +58,65 @@ describe("ops preflight contracts", () => {
     expect(snapshot.blockers.some((entry) => entry.includes("dodo_environment"))).toBe(true);
   });
 
+  it("passes production readiness with openrouter as the configured AI provider", () => {
+    const snapshot = evaluateOpsPreflight(
+      {
+        appUrl: "https://app.example.com",
+        betterAuthSecret: "c".repeat(48),
+        convexUrl: "https://example.convex.cloud",
+        aiProvider: "openrouter",
+        openRouterApiKey: "or-key",
+        openRouterModel: "google/gemma-3-4b-it:free",
+        openRouterSiteUrl: "https://app.example.com",
+        openRouterAppName: "my-seo-platform",
+        billingMode: "mock",
+        billingReconcileToken: "ops-token-123",
+        cronSecret: "cron-token-456",
+        r2AccountId: "acc_123",
+        r2AccessKeyId: "access_123",
+        r2SecretAccessKey: "secret_123",
+        r2Bucket: "exports",
+      },
+      "production",
+      1_700_000_000_000,
+    );
+
+    expect(snapshot.summary.fail).toBe(0);
+    expect(snapshot.checks.find((check) => check.key === "openrouter_api_key")?.status).toBe("pass");
+    expect(snapshot.checks.find((check) => check.key === "openai_api_key")).toBeUndefined();
+  });
+
+  it("fails when ai provider is invalid", () => {
+    const snapshot = evaluateOpsPreflight(
+      {
+        appUrl: "https://app.example.com",
+        betterAuthSecret: "d".repeat(48),
+        convexUrl: "https://example.convex.cloud",
+        aiProvider: "mystery-provider",
+        billingMode: "mock",
+        billingReconcileToken: "ops-token-123",
+        cronSecret: "cron-token-456",
+        r2AccountId: "acc_123",
+        r2AccessKeyId: "access_123",
+        r2SecretAccessKey: "secret_123",
+        r2Bucket: "exports",
+        openAiApiKey: "sk-test-123",
+      },
+      "production",
+      1_700_000_000_000,
+    );
+
+    expect(snapshot.ok).toBe(false);
+    expect(snapshot.blockers.some((entry) => entry.includes("ai_provider"))).toBe(true);
+  });
+
   it("warns for mock billing mode on production target", () => {
     const snapshot = evaluateOpsPreflight(
       {
         appUrl: "https://app.example.com",
         betterAuthSecret: "b".repeat(48),
         convexUrl: "https://example.convex.cloud",
+        aiProvider: "openai",
         billingMode: "mock",
         billingReconcileToken: "ops-token-123",
         cronSecret: "cron-token-456",

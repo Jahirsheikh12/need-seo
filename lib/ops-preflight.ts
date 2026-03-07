@@ -1,4 +1,5 @@
 import { env } from "@/lib/env";
+import { defaultAiModel, isSupportedAiProvider, normalizeAiProvider } from "@/lib/ai/provider";
 
 export type PreflightTarget = "production" | "staging";
 export type PreflightStatus = "pass" | "warn" | "fail";
@@ -28,7 +29,14 @@ export interface PreflightConfig {
   appUrl?: string;
   convexUrl?: string;
   convexAdminKey?: string;
+  aiProvider?: string;
+  aiModel?: string;
   openAiApiKey?: string;
+  openAiModel?: string;
+  openRouterApiKey?: string;
+  openRouterModel?: string;
+  openRouterSiteUrl?: string;
+  openRouterAppName?: string;
   pagespeedApiKey?: string;
   billingMode?: string;
   dodoApiKey?: string;
@@ -124,6 +132,72 @@ export function evaluateOpsPreflight(
           "Recommended for privileged server-side reconciliation tasks.",
         ),
   );
+
+  const aiProvider = normalizeAiProvider(config.aiProvider);
+  if (hasValue(config.aiProvider) && !isSupportedAiProvider(config.aiProvider)) {
+    add(
+      makeCheck(
+        "ai_provider",
+        "fail",
+        true,
+        `Unsupported AI_PROVIDER: ${config.aiProvider}.`,
+        "Use 'openai' or 'openrouter'.",
+      ),
+    );
+  } else {
+    add(makeCheck("ai_provider", "pass", true, `AI provider is set to ${aiProvider}.`));
+  }
+
+  const resolvedModel = config.aiModel || (aiProvider === "openrouter" ? config.openRouterModel : config.openAiModel);
+  add(makeCheck("ai_model", "pass", false, `AI model resolved to ${resolvedModel || defaultAiModel(aiProvider)}.`));
+
+  if (aiProvider === "openrouter") {
+    add(
+      hasValue(config.openRouterApiKey)
+        ? makeCheck("openrouter_api_key", "pass", hardRequired, "OpenRouter API key is configured.")
+        : makeCheck(
+            "openrouter_api_key",
+            hardRequired ? "fail" : "warn",
+            hardRequired,
+            "OPENROUTER_API_KEY is missing.",
+            "Required when AI_PROVIDER=openrouter.",
+          ),
+    );
+    add(
+      hasValue(config.openRouterSiteUrl)
+        ? makeCheck("openrouter_site_url", "pass", false, "OpenRouter site URL is configured.")
+        : makeCheck(
+            "openrouter_site_url",
+            "warn",
+            false,
+            "OPENROUTER_SITE_URL is missing.",
+            "Recommended to send HTTP-Referer for OpenRouter app attribution.",
+          ),
+    );
+    add(
+      hasValue(config.openRouterAppName)
+        ? makeCheck("openrouter_app_name", "pass", false, "OpenRouter app name is configured.")
+        : makeCheck(
+            "openrouter_app_name",
+            "warn",
+            false,
+            "OPENROUTER_APP_NAME is missing.",
+            "Recommended to send X-Title for OpenRouter app attribution.",
+          ),
+    );
+  } else {
+    add(
+      hasValue(config.openAiApiKey)
+        ? makeCheck("openai_api_key", "pass", hardRequired, "OpenAI API key is configured.")
+        : makeCheck(
+            "openai_api_key",
+            hardRequired ? "fail" : "warn",
+            hardRequired,
+            "OPENAI_API_KEY is missing.",
+            "Required when AI_PROVIDER=openai.",
+          ),
+    );
+  }
 
   const billingMode = (config.billingMode ?? "mock").toLowerCase();
   if (billingMode !== "mock" && billingMode !== "live") {
@@ -238,18 +312,6 @@ export function evaluateOpsPreflight(
   );
 
   add(
-    hasValue(config.openAiApiKey)
-      ? makeCheck("openai_api_key", "pass", hardRequired, "OpenAI API key is configured.")
-      : makeCheck(
-          "openai_api_key",
-          hardRequired ? "fail" : "warn",
-          hardRequired,
-          "OPENAI_API_KEY is missing.",
-          "Required for AI Suite scoring and recommendations.",
-        ),
-  );
-
-  add(
     hasValue(config.pagespeedApiKey)
       ? makeCheck("pagespeed_api_key", "pass", false, "Google PSI key is configured.")
       : makeCheck(
@@ -301,7 +363,14 @@ export function evaluateCurrentOpsPreflight(target: PreflightTarget = "productio
       appUrl: env.appUrl,
       convexUrl: env.convexUrl,
       convexAdminKey: env.convexAdminKey,
+      aiProvider: env.aiProvider,
+      aiModel: env.aiModel,
       openAiApiKey: env.openAiApiKey,
+      openAiModel: env.openAiModel,
+      openRouterApiKey: env.openRouterApiKey,
+      openRouterModel: env.openRouterModel,
+      openRouterSiteUrl: env.openRouterSiteUrl,
+      openRouterAppName: env.openRouterAppName,
       pagespeedApiKey: env.pagespeedApiKey,
       billingMode: env.billingMode,
       dodoApiKey: env.dodoApiKey,

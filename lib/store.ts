@@ -18,6 +18,7 @@ import type {
   UsageState,
   WebhookAuditEvent,
 } from "@/lib/contracts";
+import { normalizeUserAiPreferences } from "@/lib/ai/provider";
 import { now } from "@/lib/core/time";
 import { emptyUsage } from "@/lib/usage";
 
@@ -71,6 +72,13 @@ async function convexFunction<T>(name: string, args: unknown): Promise<T> {
       return (await client.mutation(api.users.getOrCreateUser, args as never)) as T;
     case "users:updatePlan":
       return (await client.mutation(api.users.updatePlan, args as never)) as T;
+    case "users:updateAiPreferences":
+      return (
+        await client.mutation(
+          (api as unknown as { users: { updateAiPreferences: typeof api.users.updatePlan } }).users.updateAiPreferences,
+          args as never,
+        )
+      ) as T;
     case "users:listAll":
       return (await client.query(api.users.listAll, args as never)) as T;
     case "usage:getByUser":
@@ -184,6 +192,7 @@ export async function getOrCreateUser(userId: string): Promise<UserProfile> {
     id: userId,
     locale: "en-US",
     plan: "FREE",
+    aiPreferences: normalizeUserAiPreferences(),
     createdAt: now(),
     updatedAt: now(),
   };
@@ -208,6 +217,22 @@ export async function updateUserPlan(userId: string, plan: UserProfile["plan"]):
     state.usage.set(userId, { ...usage, tier: plan });
   }
 
+  return updated;
+}
+
+export async function updateUserAiPreferences(
+  userId: string,
+  aiPreferences: UserProfile["aiPreferences"],
+): Promise<UserProfile> {
+  const normalized = normalizeUserAiPreferences(aiPreferences);
+  if (useConvex) {
+    return convexFunction<UserProfile>("users:updateAiPreferences", { userId, ...normalized });
+  }
+
+  const state = db();
+  const user = await getOrCreateUser(userId);
+  const updated = { ...user, aiPreferences: normalized, updatedAt: now() };
+  state.users.set(userId, updated);
   return updated;
 }
 

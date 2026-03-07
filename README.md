@@ -22,7 +22,7 @@ Production-focused SEO platform scaffold built with Next.js App Router.
 - Better Auth persistent adapter over Convex (`/lib/auth-convex-adapter.ts`, `/convex/authRecords.ts`)
 - Dodo webhook handler (`/api/webhooks/dodo`)
 - Cloudflare R2 adapter (`lib/storage/r2.ts`)
-- OpenAI Responses API integration (`lib/ai/engine.ts`)
+- Vercel AI SDK integration with selectable OpenAI/OpenRouter providers (`lib/ai/engine.ts`)
 
 ## Local Development
 
@@ -55,7 +55,14 @@ Copy `.env.example` values below into your local `.env.local`:
 - `CONVEX_URL=`
 - `CONVEX_ADMIN_KEY=`
 - `GOOGLE_PAGESPEED_API_KEY=`
+- `AI_PROVIDER=openai`
+- `AI_MODEL=`
 - `OPENAI_API_KEY=`
+- `OPENAI_MODEL=`
+- `OPENROUTER_API_KEY=`
+- `OPENROUTER_MODEL=google/gemma-3-4b-it:free`
+- `OPENROUTER_SITE_URL=`
+- `OPENROUTER_APP_NAME=`
 - `BILLING_MODE=mock`
 - `DODO_PAYMENTS_API_KEY=`
 - `DODO_PAYMENTS_ENVIRONMENT=test_mode`
@@ -104,14 +111,18 @@ Internal endpoint:
 - `/settings/account`, `/settings/billing`
 - `/share/[token]`
 - `/bulk`, `/compare`, `/schema`, `/serp`, `/vitals`, `/robots-txt`, `/open-graph`, `/meta-tags`, `/hreflang`, `/keyword-density`, `/redirects`, `/sitemap-generator`, `/disavow-generator`, `/word-counter`, `/utm-builder`, `/seo-checklist`, `/ai-suite`
+- `/dashboard` now includes per-user AI provider/model settings that override the env default for authenticated users.
 
 ## Important Notes
 
 - Billing checkout uses mock mode by default, and live Dodo checkout when `BILLING_MODE` is not `mock` and Dodo keys are configured.
+- AI Suite uses the Vercel AI SDK. Set `AI_PROVIDER=openai` for direct OpenAI usage or `AI_PROVIDER=openrouter` to use OpenRouter models, including free-tier models such as `google/gemma-3-4b-it:free`.
 - `/dashboard` and `/settings/*` require a valid Better Auth session.
 - Auth users/sessions/accounts/verifications persist in Convex when `CONVEX_URL` (or `NEXT_PUBLIC_CONVEX_URL`) is configured; otherwise Better Auth falls back to in-memory mode.
 - Persistence automatically uses Convex when `CONVEX_URL` or `NEXT_PUBLIC_CONVEX_URL` is set.
 - Report/share/export storage is in-memory by default and upgrades automatically to R2 when env vars are set.
+- R2 is only needed if you want durable exported report files and stable download/share links across deploys; core scanning does not require it.
+- `OPS_ALERT_WEBHOOK_URL` is optional and is only used by `/api/internal/ops/alerts/cron` to post health alerts to Slack, Discord, PagerDuty, or another webhook receiver.
 
 ## Vercel Cron Setup
 

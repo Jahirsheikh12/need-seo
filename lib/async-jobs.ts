@@ -3,7 +3,7 @@ import type { AsyncJobRecord, AsyncJobType, AuditReport } from "@/lib/contracts"
 import { now } from "@/lib/core/time";
 import { generateAiSuite } from "@/lib/ai/engine";
 import { runAudit } from "@/lib/seo/engine";
-import { saveBulkJob, saveCompareJob, saveScan, getScan, saveAiResult } from "@/lib/store";
+import { saveBulkJob, saveCompareJob, saveScan, getScan, saveAiResult, getOrCreateUser } from "@/lib/store";
 
 type ScanPayload = { url: string };
 type BulkPayload = { urls: string[] };
@@ -157,7 +157,8 @@ export async function executeAsyncJob(job: AsyncJobRecord): Promise<unknown> {
     throw new Error("Scan not found");
   }
 
-  const result = await generateAiSuite(scan);
+  const user = await getOrCreateUser(job.userId);
+  const result = await generateAiSuite(scan, user.aiPreferences);
   await saveAiResult(result, job.userId);
   return { result, cached: false };
 }

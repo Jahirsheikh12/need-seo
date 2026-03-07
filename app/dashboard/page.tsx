@@ -1,7 +1,10 @@
 import Link from "next/link";
+import { AiPreferencesForm } from "@/components/seo/ai-preferences-form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { resolveAiProviderConfig } from "@/lib/ai/provider";
 import { requireAuthSession } from "@/lib/auth-session";
+import { env } from "@/lib/env";
 import { currentUserContext } from "@/lib/user-context";
 import { listAsyncJobsByUser, listBulkJobsByUser, listCompareJobsByUser, listScansByUser } from "@/lib/store";
 
@@ -14,6 +17,19 @@ export default async function DashboardPage() {
     listCompareJobsByUser(user.id),
     listAsyncJobsByUser(user.id),
   ]);
+  const effectiveAi = resolveAiProviderConfig(
+    {
+      aiProvider: env.aiProvider,
+      aiModel: env.aiModel,
+      openAiApiKey: env.openAiApiKey,
+      openAiModel: env.openAiModel,
+      openRouterApiKey: env.openRouterApiKey,
+      openRouterModel: env.openRouterModel,
+      openRouterSiteUrl: env.openRouterSiteUrl,
+      openRouterAppName: env.openRouterAppName,
+    },
+    user.aiPreferences,
+  );
 
   return (
     <div className="space-y-6">
@@ -48,6 +64,22 @@ export default async function DashboardPage() {
           </CardHeader>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>AI Provider Settings</CardTitle>
+          <CardDescription>
+            Override the deployment default per account. Use OpenRouter here if you want a free model without changing env vars.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <AiPreferencesForm
+            initialPreferences={user.aiPreferences}
+            effectiveProvider={effectiveAi.provider}
+            effectiveModel={effectiveAi.model}
+          />
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
