@@ -72,16 +72,13 @@ describe("ops preflight contracts", () => {
         billingMode: "mock",
         billingReconcileToken: "ops-token-123",
         cronSecret: "cron-token-456",
-        r2AccountId: "acc_123",
-        r2AccessKeyId: "access_123",
-        r2SecretAccessKey: "secret_123",
-        r2Bucket: "exports",
       },
       "production",
       1_700_000_000_000,
     );
 
     expect(snapshot.summary.fail).toBe(0);
+    expect(snapshot.checks.find((check) => check.key === "r2_storage")?.status).toBe("warn");
     expect(snapshot.checks.find((check) => check.key === "openrouter_api_key")?.status).toBe("pass");
     expect(snapshot.checks.find((check) => check.key === "openai_api_key")).toBeUndefined();
   });
@@ -134,5 +131,26 @@ describe("ops preflight contracts", () => {
     expect(snapshot.summary.warn).toBeGreaterThan(0);
     const billingCheck = snapshot.checks.find((check) => check.key === "billing_mode");
     expect(billingCheck?.status).toBe("warn");
+  });
+
+  it("warns instead of failing when R2 is not configured", () => {
+    const snapshot = evaluateOpsPreflight(
+      {
+        appUrl: "https://app.example.com",
+        betterAuthSecret: "e".repeat(48),
+        convexUrl: "https://example.convex.cloud",
+        aiProvider: "openai",
+        openAiApiKey: "sk-test-123",
+        billingMode: "mock",
+        billingReconcileToken: "ops-token-123",
+        cronSecret: "cron-token-456",
+      },
+      "production",
+      1_700_000_000_000,
+    );
+
+    const r2Check = snapshot.checks.find((check) => check.key === "r2_storage");
+    expect(r2Check?.status).toBe("warn");
+    expect(snapshot.blockers.some((entry) => entry.includes("r2_storage"))).toBe(false);
   });
 });

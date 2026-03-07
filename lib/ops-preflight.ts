@@ -286,15 +286,15 @@ export function evaluateOpsPreflight(
     hasValue(config.r2SecretAccessKey) &&
     hasValue(config.r2Bucket);
   if (r2Configured) {
-    add(makeCheck("r2_storage", "pass", hardRequired, "R2 export storage credentials are configured."));
+    add(makeCheck("r2_storage", "pass", false, "R2 export storage credentials are configured."));
   } else {
     add(
       makeCheck(
         "r2_storage",
-        hardRequired ? "fail" : "warn",
-        hardRequired,
+        "warn",
+        false,
         "R2 storage credentials are incomplete.",
-        "Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, and R2_BUCKET.",
+        "Optional. Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, and R2_BUCKET only if you want durable export artifacts.",
       ),
     );
   }

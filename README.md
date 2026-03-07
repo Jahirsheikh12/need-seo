@@ -122,6 +122,7 @@ Internal endpoint:
 - Persistence automatically uses Convex when `CONVEX_URL` or `NEXT_PUBLIC_CONVEX_URL` is set.
 - Report/share/export storage is in-memory by default and upgrades automatically to R2 when env vars are set.
 - R2 is only needed if you want durable exported report files and stable download/share links across deploys; core scanning does not require it.
+- If you only need direct downloads, on-demand exports are enough and R2 can stay unset.
 - `OPS_ALERT_WEBHOOK_URL` is optional and is only used by `/api/internal/ops/alerts/cron` to post health alerts to Slack, Discord, PagerDuty, or another webhook receiver.
 
 ## Vercel Cron Setup
