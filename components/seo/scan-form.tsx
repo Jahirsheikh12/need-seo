@@ -6,7 +6,7 @@ import { LoaderCircle, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-export function ScanForm() {
+export function ScanForm({ variant = "light" }: { variant?: "light" | "dark" }) {
   const router = useRouter();
   const [url, setUrl] = useState("");
   const [pending, setPending] = useState(false);
@@ -20,9 +20,7 @@ export function ScanForm() {
     try {
       const response = await fetch("/api/scan", {
         method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ url }),
       });
 
@@ -31,12 +29,10 @@ export function ScanForm() {
         setError(payload.error ?? "Scan failed");
         return;
       }
-
       if (!payload.scanId) {
         setError("Scan completed but no scan id was returned");
         return;
       }
-
       router.push(`/results/${payload.scanId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
@@ -44,6 +40,8 @@ export function ScanForm() {
       setPending(false);
     }
   }
+
+  const isDark = variant === "dark";
 
   return (
     <form onSubmit={onSubmit} className="space-y-3">
@@ -53,15 +51,23 @@ export function ScanForm() {
           onChange={(event) => setUrl(event.target.value)}
           placeholder="https://example.com"
           required
-          className="h-12 border-white/40 bg-white/90 text-base"
+          className={`h-12 text-base ${
+            isDark
+              ? "border-white/15 bg-white/10 text-white placeholder:text-slate-500 focus:border-emerald-500/50"
+              : ""
+          }`}
         />
-        <Button type="submit" className="h-12 min-w-32 bg-slate-900 text-white hover:bg-slate-800" disabled={pending}>
+        <Button type="submit" size="lg" className="h-12 min-w-32 gap-2" disabled={pending}>
           {pending ? <LoaderCircle className="size-4 animate-spin" /> : <Search className="size-4" />}
-          Scan
+          Audit now
         </Button>
       </div>
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
-      <p className="text-xs text-slate-600">Free plan includes 3 scans/month. Upgrade for unlimited scans and AI insights.</p>
+      {error ? (
+        <p className={`text-sm ${isDark ? "text-red-400" : "text-destructive"}`}>{error}</p>
+      ) : null}
+      <p className={`text-xs ${isDark ? "text-slate-500" : "text-muted-foreground"}`}>
+        Free plan includes 3 scans/month. Upgrade for unlimited scans and AI insights.
+      </p>
     </form>
   );
 }

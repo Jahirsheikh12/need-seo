@@ -1,16 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, LoaderCircle } from "lucide-react";
+import { CheckCircle2, LoaderCircle, Star } from "lucide-react";
 import type { PlanTier } from "@/lib/contracts";
 import { PLAN_DISPLAY } from "@/lib/plans";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 
 const FEATURES: Record<PlanTier, string[]> = {
-  FREE: ["3 scans/month", "1 bulk run trial", "Basic tools"],
-  PRO: ["Unlimited scans", "Bulk + compare", "Export + share reports"],
-  AI: ["Everything in Pro", "AEO/GEO/PSEO scoring", "Higher AI monthly credits"],
+  FREE: ["3 scans/month", "1 bulk run trial", "Basic tools", "Community support"],
+  PRO: ["Unlimited scans", "Bulk + compare", "Export + share reports", "Priority support"],
+  AI: ["Everything in Pro", "AEO/GEO/PSEO scoring", "Higher AI monthly credits", "Dedicated support"],
 };
 
 export function PricingGrid({ currentPlan }: { currentPlan: PlanTier }) {
@@ -50,34 +50,49 @@ export function PricingGrid({ currentPlan }: { currentPlan: PlanTier }) {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 md:grid-cols-3">
+    <div className="space-y-6">
+      <div className="grid items-stretch gap-6 md:grid-cols-3">
         {(Object.keys(PLAN_DISPLAY) as PlanTier[]).map((tier) => {
           const plan = PLAN_DISPLAY[tier];
           const active = tier === currentPlan;
+          const recommended = tier === "PRO";
           return (
-            <Card key={tier} className={active ? "border-cyan-500 shadow-lg" : "border-slate-200"}>
-              <CardHeader>
-                <CardTitle className="flex items-center justify-between">
+            <Card
+              key={tier}
+              className={`relative flex h-full flex-col transition-all duration-300 hover:-translate-y-1 hover:shadow-xl ${
+                recommended ? "ring-2 ring-emerald-500 shadow-lg shadow-emerald-500/10" : ""
+              }`}
+            >
+              {recommended ? (
+                <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-1.5 text-xs font-bold text-white shadow-lg shadow-emerald-500/30">
+                  <Star className="size-3" />
+                  Most Popular
+                </div>
+              ) : null}
+              <CardHeader className="pt-8">
+                <CardTitle className="flex items-center justify-between text-xl">
                   <span>{plan.name}</span>
-                  {active ? <span className="text-xs text-cyan-600">Current</span> : null}
+                  {active ? (
+                    <span className="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-600 ring-1 ring-inset ring-emerald-500/20 dark:text-emerald-400">Current</span>
+                  ) : null}
                 </CardTitle>
                 <CardDescription>{plan.description}</CardDescription>
               </CardHeader>
-              <CardContent>
-                <p className="mb-4 text-3xl font-semibold text-slate-900">{plan.price}</p>
-                <ul className="space-y-2 text-sm text-slate-600">
+              <CardContent className="flex flex-1 flex-col">
+                <p className="mb-8 text-5xl font-extrabold tracking-tight text-foreground">{plan.price}</p>
+                <ul className="flex-1 space-y-3.5 text-sm">
                   {FEATURES[tier].map((feature) => (
-                    <li key={feature} className="flex items-center gap-2">
-                      <CheckCircle2 className="size-4 text-emerald-600" />
+                    <li key={feature} className="flex items-start gap-2.5 text-muted-foreground">
+                      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-500" />
                       {feature}
                     </li>
                   ))}
                 </ul>
               </CardContent>
-              <CardFooter>
+              <CardFooter className="mt-auto">
                 <Button
                   className="w-full"
+                  size="lg"
                   variant={active ? "outline" : "default"}
                   disabled={active || pending !== null || tier === "FREE"}
                   onClick={() => upgradeTo(tier)}
@@ -90,7 +105,7 @@ export function PricingGrid({ currentPlan }: { currentPlan: PlanTier }) {
           );
         })}
       </div>
-      {message ? <p className="text-sm text-slate-600">{message}</p> : null}
+      {message ? <p className="text-center text-sm text-muted-foreground">{message}</p> : null}
     </div>
   );
 }

@@ -20,50 +20,31 @@ export function AuthForm({ mode, nextPath }: { mode: AuthMode; nextPath: string 
   const [error, setError] = useState<string | null>(null);
 
   const title = mode === "sign-in" ? "Sign in" : "Create account";
-  const description = mode === "sign-in" ? "Access your dashboard, billing, and reports." : "Create your account to save scans and manage plan usage.";
+  const description =
+    mode === "sign-in"
+      ? "Access your dashboard, billing, and reports."
+      : "Create your account to save scans and manage plan usage.";
   const submitLabel = mode === "sign-in" ? "Sign in" : "Create account";
 
   const secondaryAction = useMemo(() => {
     if (mode === "sign-in") {
-      return {
-        label: "Need an account?",
-        href: `/sign-up?next=${encodeURIComponent(nextPath)}`,
-        linkText: "Create one",
-      };
+      return { label: "Need an account?", href: `/sign-up?next=${encodeURIComponent(nextPath)}`, linkText: "Create one" };
     }
-    return {
-      label: "Already have an account?",
-      href: `/sign-in?next=${encodeURIComponent(nextPath)}`,
-      linkText: "Sign in",
-    };
+    return { label: "Already have an account?", href: `/sign-in?next=${encodeURIComponent(nextPath)}`, linkText: "Sign in" };
   }, [mode, nextPath]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPending(true);
     setError(null);
-
     try {
       let result: { error?: { message?: string } | null };
-
       if (mode === "sign-in") {
-        result = await signInWithEmail({
-          email,
-          password,
-        });
+        result = await signInWithEmail({ email, password });
       } else {
-        result = await signUpWithEmail({
-          name,
-          email,
-          password,
-        });
+        result = await signUpWithEmail({ name, email, password });
       }
-
-      if (result?.error) {
-        setError(result.error.message ?? "Authentication failed");
-        return;
-      }
-
+      if (result?.error) { setError(result.error.message ?? "Authentication failed"); return; }
       router.push(nextPath || "/dashboard");
       router.refresh();
     } catch (authError) {
@@ -74,46 +55,26 @@ export function AuthForm({ mode, nextPath }: { mode: AuthMode; nextPath: string 
   }
 
   return (
-    <Card className="mx-auto w-full max-w-md border-slate-200">
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
+    <Card className="mx-auto w-full max-w-md border-border/50 shadow-xl">
+      <CardHeader className="text-center">
+        <CardTitle className="text-xl">{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={onSubmit} className="space-y-3">
+        <form onSubmit={onSubmit} className="space-y-4">
           {mode === "sign-up" ? (
-            <Input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Full name"
-              autoComplete="name"
-              required
-            />
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" autoComplete="name" required className="h-11" />
           ) : null}
-          <Input
-            type="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="you@example.com"
-            autoComplete="email"
-            required
-          />
-          <Input
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="••••••••"
-            autoComplete={mode === "sign-up" ? "new-password" : "current-password"}
-            required
-            minLength={8}
-          />
-          <Button type="submit" className="w-full" disabled={pending}>
+          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required className="h-11" />
+          <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete={mode === "sign-up" ? "new-password" : "current-password"} required minLength={8} className="h-11" />
+          <Button type="submit" size="lg" className="w-full" disabled={pending}>
             {pending ? <LoaderCircle className="size-4 animate-spin" /> : null}
             {submitLabel}
           </Button>
-          {error ? <p className="text-sm text-red-600">{error}</p> : null}
-          <p className="text-sm text-slate-600">
-            {secondaryAction.label} <Link href={secondaryAction.href} className="font-medium text-cyan-700">{secondaryAction.linkText}</Link>
+          {error ? <p className="text-center text-sm text-destructive">{error}</p> : null}
+          <p className="text-center text-sm text-muted-foreground">
+            {secondaryAction.label}{" "}
+            <Link href={secondaryAction.href} className="font-semibold text-emerald-500 hover:text-emerald-600 hover:underline">{secondaryAction.linkText}</Link>
           </p>
         </form>
       </CardContent>
