@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
-import { Space_Grotesk, IBM_Plex_Mono } from "next/font/google";
+import { Plus_Jakarta_Sans, IBM_Plex_Mono } from "next/font/google";
 import Link from "next/link";
 import { ThemeProvider } from "next-themes";
 import "./globals.css";
+import { Reveal } from "@/components/seo/motion";
 import { SiteHeader } from "@/components/seo/site-header";
 
-const spaceGrotesk = Space_Grotesk({
-  variable: "--font-space-grotesk",
+const jakarta = Plus_Jakarta_Sans({
+  variable: "--font-jakarta",
   subsets: ["latin"],
 });
 
@@ -21,70 +22,63 @@ export const metadata: Metadata = {
   description: "Production-ready SEO auditing and AI optimization platform",
 };
 
+const FOOTER_LINKS: { title: string; links: [href: string, label: string][] }[] = [
+  { title: "Product", links: [["/dashboard", "Dashboard"], ["/pricing", "Pricing"], ["/ai-suite", "AI Suite"]] },
+  { title: "Tools", links: [["/schema", "Schema Generator"], ["/meta-tags", "Meta Tags"], ["/sitemap-generator", "Sitemap"]] },
+  { title: "Legal", links: [["/privacy", "Privacy"], ["/terms", "Terms"]] },
+];
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`${spaceGrotesk.variable} ${plexMono.variable} bg-background antialiased`}>
+    <html lang="en" className={`${jakarta.variable} ${plexMono.variable}`} suppressHydrationWarning>
+      <body className="bg-background antialiased">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-          {/* Global dot grid background */}
-          <div className="dot-grid pointer-events-none fixed inset-0 -z-20 opacity-50" />
-
-          {/* Subtle gradient blobs */}
-          <div className="pointer-events-none fixed -z-10 inset-0 overflow-hidden">
-            <div className="absolute -top-40 -right-40 h-[600px] w-[600px] rounded-full bg-emerald-500/[0.04] blur-[100px]" />
-            <div className="absolute top-1/2 -left-40 h-[500px] w-[500px] rounded-full bg-cyan-500/[0.03] blur-[100px]" />
-          </div>
+          <div aria-hidden className="dot-grid pointer-events-none fixed inset-0 -z-10" />
 
           <SiteHeader />
-          <main className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6 lg:px-8">
+          <main className="mx-auto w-full max-w-6xl px-4 pb-24 sm:px-6 lg:px-8">
             {children}
           </main>
 
-          <footer className="border-t border-border">
-            <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
-              <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-                <div>
-                  <p className="text-sm font-bold text-foreground">My SEO</p>
+          <footer className="overflow-hidden border-t border-border bg-card">
+            <div className="mx-auto max-w-6xl px-4 pt-14 sm:px-6 lg:px-8">
+              <div className="grid grid-cols-2 gap-10 lg:grid-cols-[2fr_1fr_1fr_1fr]">
+                <div className="col-span-2 max-w-xs lg:col-span-1">
+                  <p className="text-lg font-bold tracking-tight">My SEO</p>
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                     Production-grade SEO auditing platform with AI-powered insights.
                   </p>
                 </div>
-                <div>
-                  <p className="text-sm font-semibold text-foreground">Product</p>
-                  <ul className="mt-3 space-y-2">
-                    <li><Link href="/dashboard" className="text-sm text-muted-foreground transition-colors hover:text-primary">Dashboard</Link></li>
-                    <li><Link href="/pricing" className="text-sm text-muted-foreground transition-colors hover:text-primary">Pricing</Link></li>
-                    <li><Link href="/ai-suite" className="text-sm text-muted-foreground transition-colors hover:text-primary">AI Suite</Link></li>
-                  </ul>
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-foreground">Legal</p>
-                  <ul className="mt-3 space-y-2">
-                    <li><Link href="/privacy" className="text-sm text-muted-foreground transition-colors hover:text-primary">Privacy</Link></li>
-                    <li><Link href="/terms" className="text-sm text-muted-foreground transition-colors hover:text-primary">Terms</Link></li>
-                  </ul>
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-foreground">Tools</p>
-                  <ul className="mt-3 space-y-2">
-                    <li><Link href="/schema" className="text-sm text-muted-foreground transition-colors hover:text-primary">Schema Generator</Link></li>
-                    <li><Link href="/meta-tags" className="text-sm text-muted-foreground transition-colors hover:text-primary">Meta Tags</Link></li>
-                    <li><Link href="/sitemap-generator" className="text-sm text-muted-foreground transition-colors hover:text-primary">Sitemap</Link></li>
-                  </ul>
-                </div>
+                {FOOTER_LINKS.map(({ title, links }) => (
+                  <div key={title}>
+                    <p className="text-sm font-semibold">{title}</p>
+                    <ul className="mt-3 space-y-1">
+                      {links.map(([href, label]) => (
+                        <li key={href}>
+                          <Link href={href} className="group inline-flex items-center py-1 text-sm text-muted-foreground transition-colors hover:text-foreground">
+                            <span className="bg-[linear-gradient(currentColor,currentColor)] bg-[length:0%_1px] bg-[position:0_100%] bg-no-repeat transition-[background-size] duration-300 ease-settle group-hover:bg-[length:100%_1px]">{label}</span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
               </div>
-              <div className="mt-8 border-t border-border pt-6 text-center text-xs text-muted-foreground">
+              <p className="mt-12 text-xs text-muted-foreground">
                 &copy; {new Date().getFullYear()} My SEO Platform. All rights reserved.
-              </div>
+              </p>
             </div>
-            {/* Large fading brand name */}
-            <div className="overflow-hidden text-center -mt-4 pb-0">
-              <p className="footer-brand">MY SEO</p>
-            </div>
+            <Reveal replay aria-hidden className="mt-8 select-none">
+              <p className="footer-brand -mb-[0.1em] flex justify-center whitespace-pre">
+                {"MY SEO".split("").map((letter, i) => (
+                  <span key={i} className="m-rise" style={{ "--d": `${i * 60}ms`, "--rise": "60%" } as React.CSSProperties}>{letter}</span>
+                ))}
+              </p>
+            </Reveal>
           </footer>
         </ThemeProvider>
       </body>

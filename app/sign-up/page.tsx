@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { Search } from "lucide-react";
+import { VaultArt } from "@/components/seo/art";
 import { AuthForm } from "@/components/seo/auth-form";
 import { getAuthSessionOnServer } from "@/lib/auth-session";
 
@@ -14,13 +14,17 @@ export default async function SignUpPage({
   if (session) redirect(nextPath);
 
   return (
-    <div className="flex min-h-[70vh] flex-col items-center justify-center py-12 pt-8">
-      <div className="mb-8 flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 text-white shadow-lg shadow-emerald-500/25">
-        <Search className="size-6" />
+    <div className="grid items-center gap-16 py-14 sm:py-20 lg:grid-cols-2">
+      <div className="mx-auto w-full max-w-md">
+        <div className="m-rise">
+          <h1 className="text-4xl font-bold">Create your account</h1>
+          <p className="mt-3 text-muted-foreground">Get started with free SEO auditing</p>
+        </div>
+        <AuthForm mode="sign-up" nextPath={nextPath} />
       </div>
-      <h1 className="mb-2 text-3xl font-bold tracking-tight text-foreground">Create your account</h1>
-      <p className="mb-8 text-muted-foreground">Get started with free SEO auditing</p>
-      <AuthForm mode="sign-up" nextPath={nextPath} />
+      <div className="hidden rounded-3xl border bg-muted/60 p-10 lg:block">
+        <VaultArt className="mx-auto max-h-[26rem] w-full" />
+      </div>
     </div>
   );
 }

@@ -1,36 +1,23 @@
 import { Skeleton } from "@/components/ui/skeleton";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 
 export default function ResultsLoading() {
   return (
-    <div className="animate-fade-up space-y-8 pt-8">
-      <Skeleton className="h-5 w-32" />
-
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="sm:col-span-2 lg:col-span-1 accent-top-emerald">
-          <CardHeader className="flex items-center justify-center py-8">
-            <Skeleton className="size-32 rounded-full" />
-          </CardHeader>
-        </Card>
-        {["border-l-4 border-l-red-500", "border-l-4 border-l-amber-500", "border-l-4 border-l-emerald-500"].map((border, i) => (
-          <Card key={i} className={border}>
-            <CardHeader className="space-y-3">
-              <Skeleton className="h-4 w-20" />
-              <Skeleton className="h-10 w-14" />
-            </CardHeader>
-          </Card>
+    <div role="status" aria-label="Loading report" className="space-y-6 pt-10">
+      <div className="space-y-3">
+        <Skeleton className="h-5 w-32" />
+        <Skeleton className="h-9 w-80 max-w-full" />
+        <Skeleton className="h-4 w-40" />
+      </div>
+      <div className="grid rounded-2xl border bg-card lg:grid-cols-[auto_1fr_1.1fr]">
+        <div className="grid place-items-center p-8"><Skeleton className="size-44 rounded-full" /></div>
+        {[3, 6].map((rows) => (
+          <div key={rows} className="flex flex-col justify-center gap-4 border-t p-8 lg:border-l lg:border-t-0">
+            {Array.from({ length: rows }, (_, i) => <Skeleton key={i} className="h-5 w-full" />)}
+          </div>
         ))}
       </div>
-
-      <Card>
-        <CardHeader className="space-y-2">
-          <Skeleton className="h-5 w-32" />
-          <Skeleton className="h-4 w-56" />
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-80 w-full rounded-xl" />
-        </CardContent>
-      </Card>
+      <Skeleton className="h-36 w-full rounded-2xl" />
+      <Skeleton className="h-96 w-full rounded-2xl" />
     </div>
   );
 }

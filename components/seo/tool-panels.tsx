@@ -1,6 +1,7 @@
-import { BrainCircuit, FileInput, FileOutput, Lightbulb } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ToolWorkbench } from "@/components/seo/tool-workbench";
+import { FileInput, FileOutput, Lightbulb, type LucideIcon } from "lucide-react";
+import { ToolArt } from "@/components/seo/art";
+import { Reveal } from "@/components/seo/motion";
+import { Guide, ToolWorkbench } from "@/components/seo/tool-workbench";
 import { TOOL_CONFIG, type ToolSlug } from "@/lib/tools";
 
 type ToolPlaybook = {
@@ -115,79 +116,43 @@ const PLAYBOOK: Record<ToolSlug, ToolPlaybook> = {
   },
 };
 
+function Spec({ icon: Icon, title, lines }: { icon: LucideIcon; title: string; lines: string[] }) {
+  return (
+    <div className="bg-card p-6">
+      <h3 className="flex items-center gap-2 font-semibold tracking-normal"><Icon className="size-4 text-primary" />{title}</h3>
+      <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted-foreground">
+        {lines.map((line) => <li key={line}><Guide text={line} /></li>)}
+      </ul>
+    </div>
+  );
+}
+
 export function ToolPanel({ slug, initialScanId }: { slug: ToolSlug; initialScanId?: string }) {
   const meta = TOOL_CONFIG[slug];
   const playbook = PLAYBOOK[slug];
 
   return (
-    <div className="space-y-8 pt-8">
-      {/* Header */}
-      <div className="flex items-start gap-4">
-        <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 text-white shadow-lg shadow-emerald-500/25">
-          <BrainCircuit className="size-7" />
+    <div className="space-y-14 pt-10 sm:pt-14">
+      <div className="grid items-center gap-8 md:grid-cols-[1fr_auto]">
+        <div className="m-rise">
+          <h1 className="text-3xl font-bold sm:text-5xl">{meta.title}</h1>
+          <p className="mt-4 max-w-xl leading-relaxed text-muted-foreground sm:text-lg">{playbook.objective}</p>
         </div>
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{meta.title}</h1>
-          <p className="mt-1 text-muted-foreground">{meta.description}</p>
-        </div>
+        <div className="m-fade order-first rounded-3xl border bg-card p-6 md:order-none"><ToolArt slug={slug} className="mx-auto h-32 sm:h-40" /></div>
       </div>
 
-      {/* Execution Guide — 3 mini cards */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card className="accent-top-emerald">
-          <CardHeader className="pb-3">
-            <div className="flex items-center gap-2">
-              <FileInput className="size-4 text-emerald-500" />
-              <CardTitle className="text-sm">Input</CardTitle>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <ul className="space-y-1.5 text-sm text-muted-foreground">
-              {playbook.inputSpec.map((line) => (
-                <li key={line} className="flex gap-2">
-                  <span className="mt-1.5 size-1 shrink-0 rounded-full bg-emerald-500/50" />
-                  <span>{line}</span>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-
-        <Card className="accent-top-cyan">
-          <CardHeader className="pb-3">
-            <div className="flex items-center gap-2">
-              <FileOutput className="size-4 text-cyan-500" />
-              <CardTitle className="text-sm">Output</CardTitle>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <ul className="space-y-1.5 text-sm text-muted-foreground">
-              {playbook.outputSpec.map((line) => (
-                <li key={line} className="flex gap-2">
-                  <span className="mt-1.5 size-1 shrink-0 rounded-full bg-cyan-500/50" />
-                  <span>{line}</span>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-
-        <Card className="accent-top-amber">
-          <CardHeader className="pb-3">
-            <div className="flex items-center gap-2">
-              <Lightbulb className="size-4 text-amber-500" />
-              <CardTitle className="text-sm">Pro Tip</CardTitle>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm leading-relaxed text-muted-foreground">{playbook.proTip ?? "Use sane defaults first, then tune with real production data."}</p>
-            <p className="mt-3 text-xs text-muted-foreground/60">{playbook.objective}</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Workbench */}
       <ToolWorkbench slug={slug} initialScanId={initialScanId} />
+
+      <section className="space-y-5">
+        <h2 className="text-2xl font-bold">Execution Guide</h2>
+        <Reveal>
+          <div className="grid gap-px overflow-hidden rounded-2xl border bg-border md:grid-cols-3">
+            <Spec icon={FileInput} title="Input" lines={playbook.inputSpec} />
+            <Spec icon={FileOutput} title="Output" lines={playbook.outputSpec} />
+            <Spec icon={Lightbulb} title="Pro tip" lines={[playbook.proTip ?? "Use sane defaults first, then tune with real production data."]} />
+          </div>
+        </Reveal>
+      </section>
     </div>
   );
 }

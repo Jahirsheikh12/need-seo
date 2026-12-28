@@ -15,7 +15,7 @@ test("creates account and shows authenticated header controls", async ({ page })
   await page.getByPlaceholder("••••••••").fill("password123");
   await page.getByRole("button", { name: "Create account" }).click();
 
-  await expect(page.getByText(uniqueEmail)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("banner").getByText(uniqueEmail)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Settings" })).toBeVisible();
 });

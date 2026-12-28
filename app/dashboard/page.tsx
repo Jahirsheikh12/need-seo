@@ -1,14 +1,51 @@
 import Link from "next/link";
-import { Search, Activity, Zap, Brain } from "lucide-react";
+import { ArrowRight, Zap } from "lucide-react";
 import { AiPreferencesForm } from "@/components/seo/ai-preferences-form";
+import { ToolArt } from "@/components/seo/art";
+import { Reveal } from "@/components/seo/motion";
+import { ScoreGauge } from "@/components/seo/score";
+import { UsageMeters } from "@/components/seo/usage-meters";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from "@/components/ui/empty";
 import { resolveAiProviderConfig } from "@/lib/ai/provider";
 import { requireAuthSession } from "@/lib/auth-session";
 import { env } from "@/lib/env";
 import { currentUserContext } from "@/lib/user-context";
 import { listAsyncJobsByUser, listBulkJobsByUser, listCompareJobsByUser, listScansByUser } from "@/lib/store";
+import type { ToolSlug } from "@/lib/tools";
+import { cn } from "@/lib/utils";
+
+function EmptyState({ art, title, action, children }: { art: ToolSlug; title: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col items-center px-4 py-6 text-center">
+      <ToolArt slug={art} className="h-28" />
+      <p className="mt-4 font-semibold">{title}</p>
+      <p className="mb-5 mt-1 text-sm text-muted-foreground">{children}</p>
+      {action}
+    </div>
+  );
+}
+
+function statusTone(status: string) {
+  if (status === "COMPLETED") return "text-good";
+  if (status === "FAILED") return "text-bad";
+  return "text-warn";
+}
+
+function JobRow({ title, status, children }: { title: string; status: string; children: React.ReactNode }) {
+  return (
+    <li className="flex items-start justify-between gap-4 py-3.5">
+      <div className="min-w-0">
+        <p className="font-medium">{title}</p>
+        <p className="mt-0.5 break-words text-sm text-muted-foreground">{children}</p>
+      </div>
+      <span className={cn("flex shrink-0 items-center gap-2 pt-0.5 text-sm font-medium", statusTone(status))}>
+        <span className={cn("size-2 rounded-full bg-current", status === "RUNNING" && "m-pulse")} />
+        {status.charAt(0) + status.slice(1).toLowerCase()}
+      </span>
+    </li>
+  );
+}
 
 export default async function DashboardPage() {
   const session = await requireAuthSession("/dashboard");
@@ -34,126 +71,75 @@ export default async function DashboardPage() {
   );
 
   return (
-    <div className="space-y-8 pt-8">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">Dashboard</h1>
-          <div className="mt-2 flex items-center gap-2">
-            <span className="inline-flex items-center rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-600 ring-1 ring-inset ring-emerald-500/20 dark:text-emerald-400">
-              {user.plan}
-            </span>
-            <span className="text-sm text-muted-foreground">{session.email ?? session.userId}</span>
+    <div className="space-y-6 pt-10 sm:pt-14">
+      <div className="m-rise flex flex-wrap items-end justify-between gap-5 pb-2">
+        <div className="min-w-0">
+          <h1 className="text-4xl font-bold sm:text-5xl">Dashboard</h1>
+          <div className="mt-3 flex items-center gap-2.5">
+            <span className="shrink-0 rounded-full bg-primary/12 px-3 py-1 text-xs font-semibold text-primary">{user.plan}</span>
+            <span className="truncate text-sm text-muted-foreground">{session.email ?? session.userId}</span>
           </div>
         </div>
         <Button asChild size="lg">
-          <Link href="/" className="gap-2">
-            <Zap className="size-4" />
-            New scan
-          </Link>
+          <Link href="/"><Zap />New scan</Link>
         </Button>
       </div>
 
-      {/* Stats */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[
-          { label: "Scans used", value: usage.scansUsedThisMonth, icon: Search, accent: "accent-top-cyan", iconBg: "bg-cyan-500/10", iconColor: "text-cyan-500" },
-          { label: "Bulk runs", value: usage.bulkRunsUsedThisMonth, icon: Activity, accent: "accent-top-purple", iconBg: "bg-purple-500/10", iconColor: "text-purple-500" },
-          { label: "AI credits", value: usage.aiCreditsUsedThisMonth, icon: Brain, accent: "accent-top-amber", iconBg: "bg-amber-500/10", iconColor: "text-amber-500" },
-        ].map(({ label, value, icon: Icon, accent, iconBg, iconColor }) => (
-          <Card key={label} className={accent}>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardDescription>{label}</CardDescription>
-                <div className={`flex size-10 items-center justify-center rounded-xl ${iconBg}`}>
-                  <Icon className={`size-5 ${iconColor}`} />
-                </div>
-              </div>
-              <p className="text-4xl font-bold tabular-nums font-mono text-foreground">{value}</p>
-            </CardHeader>
-          </Card>
-        ))}
-      </div>
+      <UsageMeters usage={usage} plan={user.plan} />
 
-      {/* AI Provider */}
-      <Card>
-        <CardHeader>
-          <CardTitle>AI Provider Settings</CardTitle>
-          <CardDescription>Override the deployment default per account.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <AiPreferencesForm
-            initialPreferences={user.aiPreferences}
-            effectiveProvider={effectiveAi.provider}
-            effectiveModel={effectiveAi.model}
-          />
-        </CardContent>
-      </Card>
+      <Reveal className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Recent scans</CardTitle>
+            <CardDescription>Newest report appears first.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {scans.length === 0 ? (
+              <EmptyState art="serp" title="No scans yet" action={<Button asChild variant="outline"><Link href="/">Run your first audit</Link></Button>}>
+                Audit a page and its report shows up here.
+              </EmptyState>
+            ) : (
+              <ul className="-mx-3">
+                {scans.slice(0, 25).map((scan) => (
+                  <li key={scan.scanId}>
+                    <Link
+                      href={`/results/${scan.scanId}`}
+                      className="group flex items-center gap-4 rounded-2xl px-3 py-3 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                      <ScoreGauge score={scan.overallScore} className="size-14 shrink-0 text-[0.45rem]" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold">{scan.normalizedUrl}</span>
+                        <span className="mt-1 block text-sm text-muted-foreground">
+                          {scan.summary.critical} critical, {scan.summary.warnings} warnings, {scan.summary.passed} passed
+                        </span>
+                      </span>
+                      <ArrowRight className="size-5 shrink-0 text-muted-foreground transition-transform duration-300 ease-spring group-hover:translate-x-1" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
 
-      {/* Recent scans */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent scans</CardTitle>
-          <CardDescription>Newest report appears first.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {scans.length === 0 ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia variant="icon"><Search className="size-5" /></EmptyMedia>
-                <EmptyTitle>No scans yet</EmptyTitle>
-                <EmptyDescription>Run your first audit from the home page.</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            scans.slice(0, 25).map((scan) => (
-              <Link
-                key={scan.scanId}
-                href={`/results/${scan.scanId}`}
-                className="flex items-center justify-between gap-3 rounded-xl border border-border px-5 py-4 ring-1 ring-transparent transition-all duration-200 hover:border-emerald-500/20 hover:bg-accent/50 hover:ring-emerald-500/10 hover:shadow-sm"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-medium text-foreground">{scan.normalizedUrl}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Critical {scan.summary.critical} · Warnings {scan.summary.warnings} · Passed {scan.summary.passed}
-                  </p>
-                </div>
-                <span className="shrink-0 rounded-xl bg-emerald-500/10 px-3 py-1.5 text-lg font-bold tabular-nums font-mono text-emerald-600 dark:text-emerald-400">
-                  {scan.overallScore}
-                </span>
-              </Link>
-            ))
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Bulk + Compare */}
-      <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Bulk Jobs</CardTitle>
             <CardDescription>Most recent bulk scan runs.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-2">
+          <CardContent>
             {bulkJobs.length === 0 ? (
-              <Empty>
-                <EmptyHeader>
-                  <EmptyMedia variant="icon"><Activity className="size-5" /></EmptyMedia>
-                  <EmptyTitle>No bulk jobs yet</EmptyTitle>
-                  <EmptyDescription>Run a bulk scan to see results here.</EmptyDescription>
-                </EmptyHeader>
-              </Empty>
+              <EmptyState art="bulk" title="No bulk jobs yet" action={<Button asChild variant="outline"><Link href="/bulk">Open bulk scanner</Link></Button>}>
+                Scan several pages in one run.
+              </EmptyState>
             ) : (
-              bulkJobs.slice(0, 10).map((job) => (
-                <div key={job.id} className="rounded-xl border px-4 py-3 transition-colors hover:bg-accent/50">
-                  <p className="text-sm font-medium text-foreground">
-                    {job.status} · {job.summary.completed}/{job.summary.total} completed
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Failed: {job.summary.failed} · Partial: {job.summary.partial}
-                  </p>
-                </div>
-              ))
+              <ul className="divide-y">
+                {bulkJobs.slice(0, 10).map((job) => (
+                  <JobRow key={job.id} title={`${job.summary.completed} of ${job.summary.total} completed`} status={job.status}>
+                    {job.summary.failed} failed, {job.summary.partial} partial
+                  </JobRow>
+                ))}
+              </ul>
             )}
           </CardContent>
         </Card>
@@ -163,55 +149,58 @@ export default async function DashboardPage() {
             <CardTitle>Compare Jobs</CardTitle>
             <CardDescription>Most recent comparison runs.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-2">
+          <CardContent>
             {compareJobs.length === 0 ? (
-              <Empty>
-                <EmptyHeader>
-                  <EmptyMedia variant="icon"><Activity className="size-5" /></EmptyMedia>
-                  <EmptyTitle>No compare jobs yet</EmptyTitle>
-                  <EmptyDescription>Run a comparison to see results here.</EmptyDescription>
-                </EmptyHeader>
-              </Empty>
+              <EmptyState art="compare" title="No compare jobs yet" action={<Button asChild variant="outline"><Link href="/compare">Compare pages</Link></Button>}>
+                Put your page next to a competitor.
+              </EmptyState>
             ) : (
-              compareJobs.slice(0, 10).map((job) => (
-                <div key={job.id} className="rounded-xl border px-4 py-3 transition-colors hover:bg-accent/50">
-                  <p className="text-sm font-medium text-foreground">{job.status}</p>
-                  <p className="text-xs text-muted-foreground">URLs: {job.urls.length} · Winner: {job.winnerScanId ?? "N/A"}</p>
-                </div>
-              ))
+              <ul className="divide-y">
+                {compareJobs.slice(0, 10).map((job) => (
+                  <JobRow key={job.id} title={`${job.urls.length} URLs compared`} status={job.status}>
+                    Winner: {job.winnerScanId ? <Link href={`/results/${job.winnerScanId}`} className="font-medium text-primary underline-offset-4 hover:underline">view report</Link> : "N/A"}
+                  </JobRow>
+                ))}
+              </ul>
             )}
           </CardContent>
         </Card>
-      </div>
 
-      {/* Async jobs */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Async Jobs</CardTitle>
-          <CardDescription>Queued/running/retry job orchestration state.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {asyncJobs.length === 0 ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia variant="icon"><Activity className="size-5" /></EmptyMedia>
-                <EmptyTitle>No async jobs</EmptyTitle>
-                <EmptyDescription>Queued jobs will appear here.</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            asyncJobs.slice(0, 12).map((job) => (
-              <div key={job.id} className="rounded-xl border px-4 py-3 transition-colors hover:bg-accent/50">
-                <p className="text-sm font-medium text-foreground">{job.type} · {job.status}</p>
-                <p className="text-xs text-muted-foreground">
-                  Attempts: {job.attempts}/{job.maxAttempts} · Next: {new Date(job.nextRunAt).toLocaleString()}
-                </p>
-                {job.lastError ? <p className="mt-1 text-xs text-destructive">{job.lastError}</p> : null}
-              </div>
-            ))
-          )}
-        </CardContent>
-      </Card>
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Async Jobs</CardTitle>
+            <CardDescription>Background work that is queued, running or retrying.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {asyncJobs.length === 0 ? (
+              <EmptyState art="seo-checklist" title="No async jobs">Queued jobs will appear here.</EmptyState>
+            ) : (
+              <ul className="divide-y">
+                {asyncJobs.slice(0, 12).map((job) => (
+                  <JobRow key={job.id} title={job.type} status={job.status}>
+                    Attempts: {job.attempts}/{job.maxAttempts}. Next: {new Date(job.nextRunAt).toLocaleString()}
+                    {job.lastError ? <span className="mt-1 block text-bad">{job.lastError}</span> : null}
+                  </JobRow>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>AI Provider Settings</CardTitle>
+            <CardDescription>Override the deployment default per account.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <AiPreferencesForm
+              initialPreferences={user.aiPreferences}
+              effectiveProvider={effectiveAi.provider}
+              effectiveModel={effectiveAi.model}
+            />
+          </CardContent>
+        </Card>
+      </Reveal>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -63,8 +64,8 @@ export function AiPreferencesForm({ initialPreferences, effectiveProvider, effec
   return (
     <form onSubmit={onSubmit} className="space-y-5">
       <div className="grid gap-5 md:grid-cols-[220px_minmax(0,1fr)]">
-        <label className="space-y-2">
-          <span className="text-sm font-medium text-foreground">Provider</span>
+        <label className="block space-y-2">
+          <span className="block text-sm font-medium text-foreground">Provider</span>
           <NativeSelect value={provider} onChange={(event) => setProvider(event.target.value as UserAiPreferences["provider"])}>
             <NativeSelectOption value="system">System default</NativeSelectOption>
             <NativeSelectOption value="openai">OpenAI</NativeSelectOption>
@@ -72,33 +73,34 @@ export function AiPreferencesForm({ initialPreferences, effectiveProvider, effec
           </NativeSelect>
         </label>
 
-        <label className="space-y-2">
-          <span className="text-sm font-medium text-foreground">Model override</span>
+        <label className="block space-y-2">
+          <span className="block text-sm font-medium text-foreground">Model override</span>
           <Input
             value={model}
             onChange={(event) => setModel(event.target.value)}
             placeholder={provider === "openrouter" ? "google/gemma-3-4b-it:free" : "gpt-4.1-mini"}
           />
           <p className="text-xs text-muted-foreground">
-            Leave blank to use the deployment default. OpenRouter free-model example: `google/gemma-3-4b-it:free`.
+            Leave blank to use the deployment default. OpenRouter free-model example: <code className="font-mono text-foreground">google/gemma-3-4b-it:free</code>.
           </p>
         </label>
       </div>
 
-      <div className="rounded-2xl border border-emerald-500/10 bg-emerald-500/5 px-4 py-3 text-sm">
+      <div className="rounded-xl bg-muted/60 px-4 py-3 text-sm">
         <p className="text-muted-foreground">
           Effective provider: <span className="font-medium text-foreground">{resolved.effectiveProvider}</span>
         </p>
         <p className="text-muted-foreground">
-          Effective model: <span className="font-mono font-medium text-emerald-500">{resolved.effectiveModel}</span>
+          Effective model: <span className="font-mono font-medium text-primary">{resolved.effectiveModel}</span>
         </p>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={pending}>
+          {pending ? <LoaderCircle className="animate-spin" /> : null}
           {pending ? "Saving…" : "Save AI settings"}
         </Button>
-        {status ? <p className="text-sm text-muted-foreground">{status}</p> : null}
+        {status ? <p key={status} role="status" className="m-rise text-sm text-muted-foreground">{status}</p> : null}
       </div>
     </form>
   );

@@ -1,262 +1,196 @@
 import Link from "next/link";
-import { Sparkles, Gauge, BrainCircuit, ArrowRight, CheckCircle2, Zap, Shield, Globe, FileCode, Search, ChevronDown } from "lucide-react";
-import { ScanForm } from "@/components/seo/scan-form";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ArrowRight, BrainCircuit, ChevronDown, FileCode, Gauge, Globe } from "lucide-react";
+import { ToolArt } from "@/components/seo/art";
+import { HeroScanner } from "@/components/seo/hero-scanner";
+import { Reveal } from "@/components/seo/motion";
+import { Meter, Odometer, SeverityChip, vars } from "@/components/seo/score";
+import type { Severity } from "@/lib/contracts";
 import { TOOL_CONFIG, TOOL_SLUGS } from "@/lib/tools";
 
-function FaqItem({ question, answer }: { question: string; answer: string }) {
+const STATS = [
+  { value: 27, suffix: "+", label: "SEO checks" },
+  { value: 17, suffix: "", label: "Free tools" },
+  { value: 3, suffix: "", label: "AI engines" },
+  { value: 100, suffix: "%", label: "Open source" },
+];
+
+// `from` is where the row starts before it sorts into place, in rows.
+const ISSUES: { title: string; severity: Severity; from: number }[] = [
+  { title: "Meta description present", severity: "CRITICAL", from: 2 },
+  { title: "Primary H1 exists", severity: "CRITICAL", from: 2 },
+  { title: "Canonical URL declared", severity: "WARNING", from: -2 },
+  { title: "Site uses HTTPS", severity: "GOOD", from: -2 },
+];
+
+const STEPS = [
+  { title: "Enter your URL", desc: "Paste any website URL into the scanner. Works with any publicly accessible page.", icon: Globe },
+  { title: "Instant analysis", desc: "Our engine runs 27+ checks across meta, content, technical, performance, and accessibility.", icon: Gauge },
+  { title: "AI recommendations", desc: "Get AI-powered AEO, GEO, and PSEO recommendations with actionable fix suggestions.", icon: BrainCircuit },
+  { title: "Fix and improve", desc: "Use our built-in tools to generate schemas, meta tags, sitemaps, and more.", icon: FileCode },
+];
+
+const FAQ = [
+  ["Is this tool free to use?", "Yes! The free plan includes 3 scans per month, access to all 17 tools, and basic reporting. Upgrade to Pro or AI plan for unlimited scans, bulk analysis, and AI-powered recommendations."],
+  ["What SEO checks are included?", "We run 27+ checks across meta tags, content quality, technical SEO, performance, accessibility, and social tags. Each check includes severity rating, score impact, and actionable recommendations."],
+  ["How does the AI Suite work?", "The AI Suite uses three engines (OpenAI, OpenRouter, and system defaults) to generate AEO (Answer Engine Optimization), GEO (Generative Engine Optimization), and PSEO (Programmatic SEO) recommendations based on your scan results."],
+  ["Can I scan any website?", "You can scan any publicly accessible URL. Our scanner fetches the page, analyzes the HTML, checks meta tags, validates structured data, and measures key performance metrics."],
+  ["What tools are included?", "17 tools including Schema Generator, Meta Tags, Open Graph, Robots.txt, Sitemap Generator, SERP Preview, Keyword Density, Hreflang, Redirects, UTM Builder, Word Counter, Disavow Generator, and more."],
+];
+
+function SectionHead({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <details className="group rounded-2xl border border-border bg-card transition-all hover:shadow-md [&[open]]:shadow-md">
-      <summary className="flex cursor-pointer items-center justify-between gap-4 px-6 py-5 text-sm font-semibold text-foreground sm:text-base [&::-webkit-details-marker]:hidden">
-        {question}
-        <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
-      </summary>
-      <div className="px-6 pb-5 text-sm leading-relaxed text-muted-foreground">{answer}</div>
-    </details>
+    <Reveal className="max-w-2xl">
+      <h2 className="text-3xl font-bold sm:text-[2.6rem] sm:leading-[1.1]">{title}</h2>
+      {children ? <p className="mt-4 text-muted-foreground sm:text-lg">{children}</p> : null}
+    </Reveal>
   );
 }
+
+const PANEL = "flex flex-col overflow-hidden rounded-3xl border bg-card p-6 sm:p-8";
 
 export default function Home() {
   return (
     <>
-      {/* ════════ HERO ════════ */}
-      <section className="relative pb-20 pt-16 sm:pb-28 sm:pt-20 lg:pb-32 lg:pt-28">
-        {/* Extra gradient blobs for hero area */}
-        <div className="pointer-events-none absolute -left-60 top-0 h-[500px] w-[500px] rounded-full bg-emerald-500/[0.07] blur-[120px]" />
-        <div className="pointer-events-none absolute -right-40 top-20 h-[400px] w-[400px] rounded-full bg-cyan-500/[0.05] blur-[100px]" />
+      <HeroScanner>
+        <h1 className="m-rise text-[2.6rem] font-bold leading-[1.05] sm:text-6xl lg:text-[3.6rem] xl:text-[4rem]">
+          Audit any URL. Get actionable SEO fixes in seconds.
+        </h1>
+        <p className="m-rise mt-6 max-w-lg text-base leading-relaxed text-muted-foreground sm:text-lg" style={vars({ "--d": "80ms" })}>
+          Paste your URL and receive a prioritized list of high-impact SEO issues with AI-powered recommendations. Free to start.
+        </p>
+      </HeroScanner>
 
-        <div className="relative grid items-center gap-12 lg:grid-cols-2 lg:gap-16">
-          {/* Left */}
-          <div className="animate-fade-up space-y-7">
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/5 px-4 py-1.5 text-sm font-medium text-emerald-600 dark:text-emerald-400">
-              <Sparkles className="size-3.5" />
-              Full-stack SEO platform
+      <Reveal>
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-3xl border bg-border sm:grid-cols-4">
+          {STATS.map(({ value, suffix, label }) => (
+            <div key={label} className="flex flex-col-reverse gap-1 bg-card px-6 py-7 sm:px-8">
+              <dt className="text-sm text-muted-foreground">{label}</dt>
+              <dd className="text-4xl font-bold leading-[1.15] tracking-tight"><Odometer value={value} />{suffix}</dd>
             </div>
+          ))}
+        </dl>
+      </Reveal>
 
-            <h1 className="text-4xl font-bold leading-[1.08] tracking-tight text-foreground sm:text-5xl lg:text-[3.5rem] xl:text-6xl">
-              Audit any URL.{" "}
-              <span className="gradient-text">Get actionable SEO fixes</span>{" "}
-              in seconds.
-            </h1>
+      <section className="space-y-12 py-24 sm:py-32">
+        <SectionHead title="Everything you need to rank higher">
+          Comprehensive SEO auditing, AI-powered insights, and a full toolkit in one platform.
+        </SectionHead>
 
-            <p className="max-w-lg text-base leading-relaxed text-muted-foreground sm:text-lg">
-              Paste your URL and receive a prioritized list of high-impact SEO issues with AI-powered recommendations. Free to start.
+        <Reveal replay className="grid gap-4 lg:grid-cols-5 lg:grid-rows-2">
+          <div className={`${PANEL} lg:col-span-3 lg:row-span-2`}>
+            <h3 className="text-xl font-bold sm:text-2xl">Prioritized SEO issues</h3>
+            <p className="mt-2 max-w-md leading-relaxed text-muted-foreground">
+              Critical, warning, and good signals with weighted scoring and evidence-based recommendations for every check.
             </p>
+            <ul aria-hidden className="mt-auto space-y-2.5 pt-10">
+              {ISSUES.map(({ title, severity, from }, i) => (
+                <li
+                  key={title}
+                  className="m-slide flex h-16 items-center justify-between gap-3 rounded-2xl border bg-background px-4 text-sm font-medium sm:px-5 sm:text-base"
+                  style={vars({ "--dy": `calc(${from} * (100% + 0.625rem))`, "--d": `${450 + i * 60}ms` })}
+                >
+                  <span className="truncate">{title}</span>
+                  <SeverityChip severity={severity} />
+                </li>
+              ))}
+            </ul>
+          </div>
 
-            <div className="rounded-2xl border border-border bg-card p-4 shadow-lg sm:p-5">
-              <ScanForm />
-            </div>
-
-            <div className="flex flex-wrap gap-2 sm:gap-3">
-              {[
-                { label: "27+ SEO Checks", color: "bg-emerald-500" },
-                { label: "Instant Results", color: "bg-teal-500" },
-                { label: "17 Free Tools", color: "bg-cyan-500" },
-              ].map(({ label, color }) => (
-                <span key={label} className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground shadow-sm">
-                  <span className={`size-1.5 rounded-full ${color}`} />
-                  {label}
-                </span>
+          <div className={`${PANEL} lg:col-span-2`}>
+            <h3 className="text-xl font-bold">AI search visibility</h3>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              AEO, GEO, and PSEO recommendations powered by 3 AI engines. Optimize for both traditional and AI search.
+            </p>
+            <div aria-hidden className="mt-auto space-y-3 pt-6">
+              {([["AEO", 82], ["GEO", 64], ["PSEO", 71]] as const).map(([name, score], i) => (
+                <div key={name} className="grid grid-cols-[3rem_1fr] items-center gap-3 text-sm font-semibold">
+                  {name}
+                  <Meter percent={score} delay={300 + i * 100} />
+                </div>
               ))}
             </div>
           </div>
 
-          {/* Right — Mock Dashboard */}
-          <div className="animate-fade-up-delay-2 relative hidden lg:block">
-            <Card className="relative overflow-hidden border-border/60 shadow-2xl shadow-emerald-500/5">
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardDescription>Overall SEO Score</CardDescription>
-                  <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">+12 pts</span>
-                </div>
-                <p className="text-7xl font-extrabold tabular-nums leading-none tracking-tight text-emerald-600 dark:text-emerald-400 xl:text-8xl">94</p>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                <div className="grid grid-cols-3 gap-3">
-                  {[
-                    { count: 2, label: "Critical", bg: "bg-red-50 dark:bg-red-500/10", text: "text-red-600 dark:text-red-400", sub: "text-red-500/60" },
-                    { count: 5, label: "Warnings", bg: "bg-amber-50 dark:bg-amber-500/10", text: "text-amber-600 dark:text-amber-400", sub: "text-amber-500/60" },
-                    { count: 20, label: "Passed", bg: "bg-emerald-50 dark:bg-emerald-500/10", text: "text-emerald-600 dark:text-emerald-400", sub: "text-emerald-500/60" },
-                  ].map(({ count, label, bg, text, sub }) => (
-                    <div key={label} className={`rounded-xl ${bg} px-3 py-3 text-center`}>
-                      <p className={`text-2xl font-bold tabular-nums ${text}`}>{count}</p>
-                      <p className={`mt-0.5 text-xs font-medium ${sub}`}>{label}</p>
-                    </div>
-                  ))}
-                </div>
+          <div className={`${PANEL} lg:col-span-2`}>
+            <h3 className="text-xl font-bold">17 integrated tools</h3>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              Schema generator, meta tags, sitemaps, robots.txt, keyword density, and more, all in one workspace.
+            </p>
+            <div className="mt-auto flex gap-3 pt-6">
+              {(["schema", "vitals", "hreflang"] as const).map((slug) => (
+                <span key={slug} className="min-w-0 flex-1 rounded-xl bg-muted/60 p-2"><ToolArt slug={slug} /></span>
+              ))}
+            </div>
+          </div>
+        </Reveal>
+      </section>
 
-                <div className="space-y-3">
-                  {[
-                    { label: "Performance", pct: 92 },
-                    { label: "Accessibility", pct: 88 },
-                    { label: "Best Practices", pct: 95 },
-                  ].map(({ label, pct }) => (
-                    <div key={label} className="space-y-1.5">
-                      <div className="flex justify-between text-xs">
-                        <span className="text-muted-foreground">{label}</span>
-                        <span className="font-mono font-medium text-foreground">{pct}%</span>
-                      </div>
-                      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-                        <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400" style={{ width: `${pct}%` }} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-
-              {/* Decorative gradient edge */}
-              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500" />
-            </Card>
-
-            {/* Floating — Live */}
-            <div className="absolute -right-3 -top-3 rounded-xl border border-border bg-card px-4 py-2.5 shadow-lg">
-              <div className="flex items-center gap-2">
-                <span className="relative flex size-2">
-                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500 opacity-75" />
-                  <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
+      <section className="space-y-14 pb-24 sm:pb-32">
+        <SectionHead title="From URL to actionable insights">Get your SEO report in four simple steps.</SectionHead>
+        <Reveal>
+          <ol className="relative grid gap-10 lg:grid-cols-4 lg:gap-8">
+            <li aria-hidden className="absolute bottom-10 left-7 top-7 w-px lg:bottom-auto lg:left-7 lg:right-[calc(25%-3.5rem)] lg:h-px lg:w-auto">
+              <span className="block size-full bg-border" />
+              <span className="m-fade absolute inset-0 origin-top-left bg-primary lg:hidden" />
+              <span className="m-grow-x absolute inset-0 hidden bg-primary lg:block" style={{ animationDuration: "1.8s" }} />
+            </li>
+            {STEPS.map(({ title, desc, icon: Icon }, i) => (
+              <li key={title} className="relative grid grid-cols-[3.5rem_1fr] gap-x-5 lg:block">
+                <span className="m-pop grid size-14 place-items-center rounded-2xl border bg-card text-primary" style={vars({ "--d": `${i * 380}ms` })}>
+                  <Icon className="size-6" />
                 </span>
-                <span className="text-sm font-medium text-foreground">Live audit</span>
-              </div>
-            </div>
-
-            {/* Floating — Check */}
-            <div className="absolute -bottom-3 -left-3 rounded-xl border border-border bg-card px-4 py-2.5 shadow-lg">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="size-4 text-emerald-500" />
-                <span className="text-sm font-medium text-foreground">Meta tags optimized</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ════════ STATS BAR ════════ */}
-      <section className="full-bleed border-y border-border bg-card/80 backdrop-blur-sm">
-        <div className="mx-auto grid max-w-6xl grid-cols-2 divide-x divide-border sm:grid-cols-4">
-          {[
-            { value: "27+", label: "SEO Checks", icon: Shield },
-            { value: "17", label: "Free Tools", icon: Zap },
-            { value: "3", label: "AI Engines", icon: BrainCircuit },
-            { value: "100%", label: "Open Source", icon: Globe },
-          ].map(({ value, label, icon: Icon }) => (
-            <div key={label} className="flex items-center justify-center gap-3 px-3 py-5 sm:px-6 sm:py-6">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10">
-                <Icon className="size-5 text-emerald-500" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xl font-bold tabular-nums text-foreground sm:text-2xl">{value}</p>
-                <p className="truncate text-xs text-muted-foreground">{label}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ════════ FEATURES ════════ */}
-      <section className="space-y-12 py-20 sm:py-28">
-        <div className="mx-auto max-w-2xl text-center">
-          <p className="text-sm font-semibold uppercase tracking-widest text-emerald-500">Why choose us</p>
-          <h2 className="mt-3 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-            Everything you need to <span className="gradient-text">rank higher</span>
-          </h2>
-          <p className="mt-4 text-muted-foreground sm:text-lg">
-            Comprehensive SEO auditing, AI-powered insights, and a full toolkit — in one platform.
-          </p>
-        </div>
-
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {[
-            { icon: Gauge, title: "Prioritized SEO Issues", desc: "Critical, warning, and good signals with weighted scoring and evidence-based recommendations for every check.", accent: "accent-top-cyan", iconBg: "bg-cyan-500/10", iconColor: "text-cyan-500" },
-            { icon: BrainCircuit, title: "AI Search Visibility", desc: "AEO, GEO, and PSEO recommendations powered by 3 AI engines. Optimize for both traditional and AI search.", accent: "accent-top-purple", iconBg: "bg-purple-500/10", iconColor: "text-purple-500" },
-            { icon: Sparkles, title: "17 Integrated Tools", desc: "Schema generator, meta tags, sitemaps, robots.txt, keyword density, and more — all in one workspace.", accent: "accent-top-amber", iconBg: "bg-amber-500/10", iconColor: "text-amber-500" },
-          ].map(({ icon: Icon, title, desc, accent, iconBg, iconColor }) => (
-            <Card key={title} className={`${accent} group cursor-default transition-all duration-300 hover:-translate-y-1 hover:shadow-xl`}>
-              <CardHeader>
-                <div className={`mb-3 flex size-12 items-center justify-center rounded-xl ${iconBg}`}>
-                  <Icon className={`size-6 ${iconColor}`} />
+                <div className="lg:mt-6">
+                  <h3 className="text-lg font-bold">{title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{desc}</p>
                 </div>
-                <CardTitle className="text-lg">{title}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm leading-relaxed text-muted-foreground">{desc}</p>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+              </li>
+            ))}
+          </ol>
+        </Reveal>
       </section>
 
-      {/* ════════ HOW IT WORKS ════════ */}
-      <section className="py-20 sm:py-28">
-        <div className="mx-auto max-w-2xl text-center">
-          <p className="text-sm font-semibold uppercase tracking-widest text-emerald-500">How it works</p>
-          <h2 className="mt-3 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-            From URL to actionable insights
-          </h2>
-          <p className="mt-4 text-muted-foreground sm:text-lg">Get your SEO report in four simple steps.</p>
-        </div>
-
-        <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            { step: "01", title: "Enter your URL", desc: "Paste any website URL into the scanner. Works with any publicly accessible page.", icon: Globe },
-            { step: "02", title: "Instant analysis", desc: "Our engine runs 27+ checks across meta, content, technical, performance, and accessibility.", icon: Gauge },
-            { step: "03", title: "AI recommendations", desc: "Get AI-powered AEO, GEO, and PSEO recommendations with actionable fix suggestions.", icon: BrainCircuit },
-            { step: "04", title: "Fix and improve", desc: "Use our built-in tools to generate schemas, meta tags, sitemaps, and more.", icon: FileCode },
-          ].map(({ step, title, desc, icon: Icon }) => (
-            <Card key={step} className="group transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:border-emerald-500/30">
-              <CardHeader>
-                <div className="flex items-center gap-3">
-                  <span className="gradient-text text-3xl font-extrabold">{step}</span>
-                  <div className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/10">
-                    <Icon className="size-4 text-emerald-500" />
-                  </div>
-                </div>
-                <CardTitle className="text-base sm:text-lg">{title}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm leading-relaxed text-muted-foreground">{desc}</p>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </section>
-
-      {/* ════════ TOOL SUITE ════════ */}
-      <section className="space-y-10 pb-20 sm:pb-28">
+      <section className="space-y-12 pb-24 sm:pb-32">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-widest text-emerald-500">Built-in tools</p>
-            <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">Your complete SEO toolkit</h2>
-            <p className="mt-2 max-w-lg text-muted-foreground">17 integrated tools for metadata generation, analysis, and technical SEO workflows.</p>
-          </div>
-          <Link href="/dashboard" className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-500 transition-colors hover:text-emerald-600">
-            Open dashboard <ArrowRight className="size-3.5" />
+          <SectionHead title="Your complete SEO toolkit">
+            17 integrated tools for metadata generation, analysis, and technical SEO workflows.
+          </SectionHead>
+          <Link href="/dashboard" className="group inline-flex shrink-0 items-center gap-1.5 py-2 text-sm font-semibold text-primary">
+            Open dashboard <ArrowRight className="size-4 transition-transform duration-300 ease-spring group-hover:translate-x-1" />
           </Link>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Reveal replay className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {TOOL_SLUGS.map((slug) => (
-            <Link key={slug} href={`/${slug}`} className="group rounded-2xl border border-border bg-card p-5 ring-1 ring-transparent transition-all duration-300 hover:-translate-y-0.5 hover:border-emerald-500/30 hover:shadow-lg hover:ring-emerald-500/20">
-              <p className="font-semibold text-foreground transition-colors group-hover:text-emerald-500">{TOOL_CONFIG[slug].title}</p>
-              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{TOOL_CONFIG[slug].description}</p>
+            <Link key={slug} href={`/${slug}`} className="group flex flex-col rounded-3xl border bg-card p-3 outline-none transition-[border-color,translate] duration-300 ease-spring hover:-translate-y-1 hover:border-primary/50 focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-primary/20">
+              <span className="grid place-items-center rounded-2xl bg-muted/60 py-5"><ToolArt slug={slug} className="h-28" /></span>
+              <span className="px-3 pb-3 pt-4">
+                <span className="block font-bold transition-colors group-hover:text-primary">{TOOL_CONFIG[slug].title}</span>
+                <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">{TOOL_CONFIG[slug].description}</span>
+              </span>
             </Link>
           ))}
-        </div>
+          <Link href="#scan" className="group flex min-h-48 flex-col justify-between rounded-3xl bg-foreground p-6 text-background outline-none transition-[translate] duration-300 ease-spring hover:-translate-y-1 focus-visible:ring-4 focus-visible:ring-primary/40">
+            <span className="text-2xl font-bold leading-tight tracking-tight">Not sure which tool you need? Start with an audit.</span>
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              Audit a page <ArrowRight className="size-4 transition-transform duration-300 ease-spring group-hover:translate-x-1" />
+            </span>
+          </Link>
+        </Reveal>
       </section>
 
-      {/* ════════ FAQ ════════ */}
-      <section className="mx-auto max-w-3xl space-y-10 pb-16">
-        <div className="text-center">
-          <p className="text-sm font-semibold uppercase tracking-widest text-emerald-500">FAQ</p>
-          <h2 className="mt-3 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">Frequently asked questions</h2>
-        </div>
-
-        <div className="space-y-3">
-          <FaqItem question="Is this tool free to use?" answer="Yes! The free plan includes 3 scans per month, access to all 17 tools, and basic reporting. Upgrade to Pro or AI plan for unlimited scans, bulk analysis, and AI-powered recommendations." />
-          <FaqItem question="What SEO checks are included?" answer="We run 27+ checks across meta tags, content quality, technical SEO, performance, accessibility, and social tags. Each check includes severity rating, score impact, and actionable recommendations." />
-          <FaqItem question="How does the AI Suite work?" answer="The AI Suite uses three engines (OpenAI, OpenRouter, and system defaults) to generate AEO (Answer Engine Optimization), GEO (Generative Engine Optimization), and PSEO (Programmatic SEO) recommendations based on your scan results." />
-          <FaqItem question="Can I scan any website?" answer="You can scan any publicly accessible URL. Our scanner fetches the page, analyzes the HTML, checks meta tags, validates structured data, and measures key performance metrics." />
-          <FaqItem question="What tools are included?" answer="17 tools including Schema Generator, Meta Tags, Open Graph, Robots.txt, Sitemap Generator, SERP Preview, Keyword Density, Hreflang, Redirects, UTM Builder, Word Counter, Disavow Generator, and more." />
-        </div>
+      <section className="grid gap-10 lg:grid-cols-[1fr_1.7fr] lg:gap-16">
+        <SectionHead title="Frequently asked questions" />
+        <Reveal className="divide-y border-y">
+          {FAQ.map(([question, answer]) => (
+            <details key={question} name="faq" className="faq group">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-lg py-5 text-base font-semibold outline-none transition-colors hover:text-primary focus-visible:ring-4 focus-visible:ring-primary/20 sm:text-lg [&::-webkit-details-marker]:hidden">
+                {question}
+                <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform duration-500 ease-spring group-open:rotate-180" />
+              </summary>
+              <p className="max-w-2xl pb-6 leading-relaxed text-muted-foreground">{answer}</p>
+            </details>
+          ))}
+        </Reveal>
       </section>
     </>
   );

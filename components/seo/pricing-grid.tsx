@@ -1,17 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, LoaderCircle, Star } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import type { PlanTier } from "@/lib/contracts";
 import { PLAN_DISPLAY } from "@/lib/plans";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { ToolArt } from "@/components/seo/art";
+import { Reveal } from "@/components/seo/motion";
+import { Odometer, vars } from "@/components/seo/score";
+import type { ToolSlug } from "@/lib/tools";
+import { cn } from "@/lib/utils";
 
 const FEATURES: Record<PlanTier, string[]> = {
   FREE: ["3 scans/month", "1 bulk run trial", "Basic tools", "Community support"],
   PRO: ["Unlimited scans", "Bulk + compare", "Export + share reports", "Priority support"],
   AI: ["Everything in Pro", "AEO/GEO/PSEO scoring", "Higher AI monthly credits", "Dedicated support"],
 };
+
+const PLAN_ART: Record<PlanTier, ToolSlug> = { FREE: "serp", PRO: "bulk", AI: "ai-suite" };
 
 export function PricingGrid({ currentPlan }: { currentPlan: PlanTier }) {
   const [pending, setPending] = useState<PlanTier | null>(null);
@@ -51,61 +57,60 @@ export function PricingGrid({ currentPlan }: { currentPlan: PlanTier }) {
 
   return (
     <div className="space-y-6">
-      <div className="grid items-stretch gap-6 md:grid-cols-3">
-        {(Object.keys(PLAN_DISPLAY) as PlanTier[]).map((tier) => {
+      <Reveal replay className="grid items-stretch gap-4 lg:grid-cols-3">
+        {(Object.keys(PLAN_DISPLAY) as PlanTier[]).map((tier, i) => {
           const plan = PLAN_DISPLAY[tier];
           const active = tier === currentPlan;
           const recommended = tier === "PRO";
+          const [, currency, amount, period] = plan.price.match(/^(\D*)(\d+)(.*)$/) ?? ["", "", "0", ""];
           return (
-            <Card
+            <div
               key={tier}
-              className={`relative flex h-full flex-col transition-all duration-300 hover:-translate-y-1 hover:shadow-xl ${
-                recommended ? "ring-2 ring-emerald-500 shadow-lg shadow-emerald-500/10" : ""
-              }`}
+              className={cn("m-rise relative flex flex-col rounded-3xl border bg-card p-3", recommended && "border-primary ring-4 ring-primary/15")}
+              style={vars({ "--d": `${i * 80}ms` })}
             >
-              {recommended ? (
-                <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-1.5 text-xs font-bold text-white shadow-lg shadow-emerald-500/30">
-                  <Star className="size-3" />
-                  Most Popular
+              <div className={cn("relative grid place-items-center rounded-2xl py-6", recommended ? "bg-primary/10" : "bg-muted/60")}>
+                <ToolArt slug={PLAN_ART[tier]} className="h-28" />
+                {recommended ? (
+                  <span className="absolute right-3 top-3 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">Most popular</span>
+                ) : null}
+              </div>
+              <div className="flex flex-1 flex-col p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-xl font-bold">{plan.name}</h2>
+                  {active ? <span className="rounded-full bg-primary/12 px-3 py-1 text-xs font-semibold text-primary">Current</span> : null}
                 </div>
-              ) : null}
-              <CardHeader className="pt-8">
-                <CardTitle className="flex items-center justify-between text-xl">
-                  <span>{plan.name}</span>
-                  {active ? (
-                    <span className="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-600 ring-1 ring-inset ring-emerald-500/20 dark:text-emerald-400">Current</span>
-                  ) : null}
-                </CardTitle>
-                <CardDescription>{plan.description}</CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-1 flex-col">
-                <p className="mb-8 text-5xl font-extrabold tracking-tight text-foreground">{plan.price}</p>
-                <ul className="flex-1 space-y-3.5 text-sm">
-                  {FEATURES[tier].map((feature) => (
-                    <li key={feature} className="flex items-start gap-2.5 text-muted-foreground">
-                      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-500" />
+                <p className="mt-4 text-5xl font-bold leading-[1.15] tracking-tight">
+                  {currency}<Odometer value={Number(amount)} />
+                  {period ? <span className="ml-1 text-lg font-medium tracking-normal text-muted-foreground">{period}</span> : null}
+                </p>
+                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{plan.description}</p>
+                <ul className="mb-8 mt-6 space-y-3 text-sm">
+                  {FEATURES[tier].map((feature, j) => (
+                    <li key={feature} className="flex items-start gap-2.5">
+                      <svg viewBox="0 0 16 16" aria-hidden className="mt-0.5 size-4 shrink-0 fill-none stroke-primary" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M3 8.5l3.3 3.3L13 5" pathLength="1" className="m-draw" style={vars({ "--d": `${300 + i * 80 + j * 90}ms` })} />
+                      </svg>
                       {feature}
                     </li>
                   ))}
                 </ul>
-              </CardContent>
-              <CardFooter className="mt-auto">
                 <Button
-                  className="w-full"
+                  className="mt-auto w-full"
                   size="lg"
-                  variant={active ? "outline" : "default"}
+                  variant={active || !recommended ? "outline" : "default"}
                   disabled={active || pending !== null || tier === "FREE"}
                   onClick={() => upgradeTo(tier)}
                 >
-                  {pending === tier ? <LoaderCircle className="size-4 animate-spin" /> : null}
+                  {pending === tier ? <LoaderCircle className="animate-spin" /> : null}
                   {active ? "Active" : tier === "FREE" ? "Included" : `Choose ${plan.name}`}
                 </Button>
-              </CardFooter>
-            </Card>
+              </div>
+            </div>
           );
         })}
-      </div>
-      {message ? <p className="text-center text-sm text-muted-foreground">{message}</p> : null}
+      </Reveal>
+      {message ? <p role="status" className="m-rise text-center text-sm text-muted-foreground">{message}</p> : null}
     </div>
   );
 }

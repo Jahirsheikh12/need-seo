@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Download, Link2, WandSparkles } from "lucide-react";
+import { Check, Download, Link2, LoaderCircle, WandSparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+
+const Spin = () => <LoaderCircle className="animate-spin" />;
 
 export function ReportActions({ scanId }: { scanId: string }) {
   const [shareUrl, setShareUrl] = useState<string | null>(null);
@@ -44,14 +46,14 @@ export function ReportActions({ scanId }: { scanId: string }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={createShare} disabled={pendingShare}><Link2 className="size-4" />{pendingShare ? "Creating…" : "Share report"}</Button>
-        <Button variant="outline" onClick={() => exportReport("md")} disabled={pendingExport !== null}><Download className="size-4" />{pendingExport === "md" ? "Preparing…" : "Markdown"}</Button>
-        <Button variant="outline" onClick={() => exportReport("json")} disabled={pendingExport !== null}><Download className="size-4" />{pendingExport === "json" ? "Preparing…" : "JSON"}</Button>
-        <Button variant="outline" onClick={() => exportReport("pdf")} disabled={pendingExport !== null}><Download className="size-4" />{pendingExport === "pdf" ? "Preparing…" : "PDF"}</Button>
-        <Button onClick={preGenerateAi} disabled={pendingAi}><WandSparkles className="size-4" />{pendingAi ? "Running AI…" : "Open AI Suite"}</Button>
+        <Button variant="outline" onClick={createShare} disabled={pendingShare}>{pendingShare ? <Spin /> : shareUrl ? <Check className="m-pop text-primary" /> : <Link2 />}{pendingShare ? "Creating…" : "Share report"}</Button>
+        <Button variant="outline" onClick={() => exportReport("md")} disabled={pendingExport !== null}>{pendingExport === "md" ? <Spin /> : <Download />}{pendingExport === "md" ? "Preparing…" : "Markdown"}</Button>
+        <Button variant="outline" onClick={() => exportReport("json")} disabled={pendingExport !== null}>{pendingExport === "json" ? <Spin /> : <Download />}{pendingExport === "json" ? "Preparing…" : "JSON"}</Button>
+        <Button variant="outline" onClick={() => exportReport("pdf")} disabled={pendingExport !== null}>{pendingExport === "pdf" ? <Spin /> : <Download />}{pendingExport === "pdf" ? "Preparing…" : "PDF"}</Button>
+        <Button onClick={preGenerateAi} disabled={pendingAi}>{pendingAi ? <Spin /> : <WandSparkles />}{pendingAi ? "Running AI…" : "Open AI Suite"}</Button>
       </div>
-      {shareUrl ? <p className="text-xs text-muted-foreground">Share link copied: {shareUrl}</p> : null}
-      {error ? <p className="text-xs text-destructive">{error}</p> : null}
+      {shareUrl ? <p role="status" className="m-rise break-all text-sm text-muted-foreground">Share link copied: <a href={shareUrl} className="font-medium text-primary underline-offset-4 hover:underline">{shareUrl}</a></p> : null}
+      {error ? <p role="alert" className="m-rise text-sm text-destructive">{error}</p> : null}
     </div>
   );
 }
