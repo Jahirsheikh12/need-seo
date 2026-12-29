@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { FormEvent, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LoaderCircle } from "lucide-react";
+import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { signInWithEmail, signUpWithEmail } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 type AuthMode = "sign-in" | "sign-up";
 
@@ -16,54 +16,31 @@ export function AuthForm({ mode, nextPath }: { mode: AuthMode; nextPath: string 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const title = mode === "sign-in" ? "Sign in" : "Create account";
-  const description = mode === "sign-in" ? "Access your dashboard, billing, and reports." : "Create your account to save scans and manage plan usage.";
   const submitLabel = mode === "sign-in" ? "Sign in" : "Create account";
 
   const secondaryAction = useMemo(() => {
     if (mode === "sign-in") {
-      return {
-        label: "Need an account?",
-        href: `/sign-up?next=${encodeURIComponent(nextPath)}`,
-        linkText: "Create one",
-      };
+      return { label: "Need an account?", href: `/sign-up?next=${encodeURIComponent(nextPath)}`, linkText: "Create one" };
     }
-    return {
-      label: "Already have an account?",
-      href: `/sign-in?next=${encodeURIComponent(nextPath)}`,
-      linkText: "Sign in",
-    };
+    return { label: "Already have an account?", href: `/sign-in?next=${encodeURIComponent(nextPath)}`, linkText: "Sign in" };
   }, [mode, nextPath]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPending(true);
     setError(null);
-
     try {
       let result: { error?: { message?: string } | null };
-
       if (mode === "sign-in") {
-        result = await signInWithEmail({
-          email,
-          password,
-        });
+        result = await signInWithEmail({ email, password });
       } else {
-        result = await signUpWithEmail({
-          name,
-          email,
-          password,
-        });
+        result = await signUpWithEmail({ name, email, password });
       }
-
-      if (result?.error) {
-        setError(result.error.message ?? "Authentication failed");
-        return;
-      }
-
+      if (result?.error) { setError(result.error.message ?? "Authentication failed"); return; }
       router.push(nextPath || "/dashboard");
       router.refresh();
     } catch (authError) {
@@ -73,50 +50,46 @@ export function AuthForm({ mode, nextPath }: { mode: AuthMode; nextPath: string 
     }
   }
 
+  const longEnough = password.length >= 8;
+
   return (
-    <Card className="mx-auto w-full max-w-md border-slate-200">
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={onSubmit} className="space-y-3">
-          {mode === "sign-up" ? (
-            <Input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Full name"
-              autoComplete="name"
-              required
-            />
-          ) : null}
-          <Input
-            type="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="you@example.com"
-            autoComplete="email"
-            required
-          />
-          <Input
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="••••••••"
-            autoComplete={mode === "sign-up" ? "new-password" : "current-password"}
-            required
-            minLength={8}
-          />
-          <Button type="submit" className="w-full" disabled={pending}>
-            {pending ? <LoaderCircle className="size-4 animate-spin" /> : null}
-            {submitLabel}
-          </Button>
-          {error ? <p className="text-sm text-red-600">{error}</p> : null}
-          <p className="text-sm text-slate-600">
-            {secondaryAction.label} <Link href={secondaryAction.href} className="font-medium text-cyan-700">{secondaryAction.linkText}</Link>
+    <form onSubmit={onSubmit} className="mt-8 space-y-6">
+      {mode === "sign-up" ? (
+        <label className="block text-[15px] font-medium">
+          Name
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" autoComplete="name" required className="mt-2" />
+        </label>
+      ) : null}
+      <label className="block text-[15px] font-medium">
+        Email
+        <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required className="mt-2" />
+      </label>
+      <div>
+        <label htmlFor="password" className="block text-[15px] font-medium">Password</label>
+        <div className="relative mt-2">
+          <Input id="password" type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete={mode === "sign-up" ? "new-password" : "current-password"} aria-describedby={mode === "sign-up" ? "password-rule" : undefined} required minLength={8} className="pr-13" />
+          <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Hide password" : "Show password"} className="absolute inset-y-0 right-0.5 grid w-11 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground">
+            {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+          </button>
+        </div>
+        {mode === "sign-up" ? (
+          <p id="password-rule" className={cn("mt-2 flex items-center gap-1.5 text-sm transition-colors", longEnough ? "text-good" : "text-muted-foreground")}>
+            <svg viewBox="0 0 16 16" aria-hidden className="size-4 fill-none stroke-current" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              {longEnough ? <path d="M3 8.5l3.3 3.3L13 5" pathLength="1" className="m-draw" /> : <circle cx="8" cy="8" r="5" />}
+            </svg>
+            At least 8 characters
           </p>
-        </form>
-      </CardContent>
-    </Card>
+        ) : null}
+      </div>
+      {error ? <p role="alert" className="rounded-lg bg-bad/8 px-4 py-3 font-medium text-bad">{error}</p> : null}
+      <Button type="submit" size="lg" className="w-full" disabled={pending}>
+        {pending ? <LoaderCircle className="animate-spin" /> : null}
+        {submitLabel}
+      </Button>
+      <p>
+        {secondaryAction.label}{" "}
+        <Link href={secondaryAction.href} className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">{secondaryAction.linkText}</Link>
+      </p>
+    </form>
   );
 }

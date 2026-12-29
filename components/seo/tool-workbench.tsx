@@ -1,434 +1,205 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Copy, Download, FlaskConical } from "lucide-react";
-import { TOOL_CONFIG, type ToolSlug } from "@/lib/tools";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { ArrowRight, LoaderCircle } from "lucide-react";
+import { ToolArt } from "@/components/seo/art";
+import { ToolResult, type ResultData } from "@/components/seo/tool-result";
+import { type Field, lines, TOOL_SPECS, validate, type Values } from "@/components/seo/tool-specs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import type { ToolSlug } from "@/lib/tools";
+import { cn } from "@/lib/utils";
 
-type JsonValue = Record<string, unknown> | Array<unknown> | string | number | null;
+export type ScanOption = { id: string; label: string };
 
-function pretty(value: JsonValue): string {
-  if (typeof value === "string") return value;
-  return JSON.stringify(value, null, 2);
+async function post(path: string, body: unknown): Promise<ResultData> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify(body),
+  });
+  return read(response);
 }
 
-function lineList(text: string): string[] {
-  return text
-    .split(/\n+/)
-    .map((value) => value.trim())
-    .filter(Boolean);
+async function read(response: Response): Promise<ResultData> {
+  const payload = (await response.json().catch(() => ({}))) as ResultData & { error?: string };
+  if (!response.ok) throw new Error(payload.error ?? "That didn't work. Try again.");
+  return payload;
 }
 
-type ToolUiProfile = {
-  primaryPlaceholder: string;
-  secondaryPlaceholder?: string;
-  helperText: string;
-  secondaryVisible: boolean;
-  primaryRows?: number;
-  outputExtension: "txt" | "json" | "xml" | "md";
-  outputMime: string;
-  examplePrimary?: string;
-  exampleSecondary?: string;
-};
+/** Waits for a background job, two seconds at a time. */
+async function waitForJob(pollUrl: string): Promise<ResultData> {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    const { job } = (await read(await fetch(pollUrl, { cache: "no-store" }))) as { job?: { status?: string; output?: ResultData; lastError?: string } };
+    if (job?.status === "COMPLETED") return job.output ?? {};
+    if (job?.status === "FAILED") throw new Error(job.lastError ?? "The job failed.");
+  }
+  throw new Error("Still running. Check the dashboard for the result in a few minutes.");
+}
 
-const DEFAULT_PROFILE: ToolUiProfile = {
-  primaryPlaceholder: "Primary input",
-  secondaryPlaceholder: "Secondary input (optional)",
-  helperText: "Use this utility to generate or analyze SEO artifacts.",
-  secondaryVisible: true,
-  outputExtension: "txt",
-  outputMime: "text/plain;charset=utf-8",
-};
+async function send(slug: ToolSlug, values: Values, background: boolean): Promise<ResultData> {
+  const { primary, secondary = "" } = TOOL_SPECS[slug].request(values);
+  if (slug === "vitals") return read(await fetch(`/api/vitals?url=${encodeURIComponent(primary)}`));
+  if (slug !== "bulk" && slug !== "compare" && slug !== "ai-suite") return post(`/api/tools/${slug}`, { primary, secondary });
 
-const PROFILE_BY_TOOL: Partial<Record<ToolSlug, ToolUiProfile>> = {
-  bulk: {
-    primaryPlaceholder: "https://example.com\\nhttps://example.com/blog\\nhttps://example.com/pricing",
-    helperText: "Add one URL per line. Plan limits are applied automatically.",
-    secondaryVisible: false,
-    primaryRows: 10,
-    outputExtension: "json",
-    outputMime: "application/json;charset=utf-8",
-    examplePrimary: "https://example.com\\nhttps://example.com/about\\nhttps://example.com/pricing",
-  },
-  compare: {
-    primaryPlaceholder: "https://example.com\\nhttps://competitor.com",
-    helperText: "Add 2-5 URLs, one per line, and run side-by-side comparison.",
-    secondaryVisible: false,
-    primaryRows: 8,
-    outputExtension: "json",
-    outputMime: "application/json;charset=utf-8",
-    examplePrimary: "https://example.com\\nhttps://www.wikipedia.org",
-  },
-  schema: {
-    primaryPlaceholder: "Product Name",
-    secondaryPlaceholder: "type=product,url=https://example.com/product/sku,price=49,currency=USD",
-    helperText: "Secondary supports `key=value` (or JSON). Types: website/article/product/faq.",
-    secondaryVisible: true,
-    outputExtension: "json",
-    outputMime: "application/ld+json;charset=utf-8",
-    examplePrimary: "My SEO Toolkit",
-    exampleSecondary: "type=product,url=https://example.com/tools,price=29,currency=USD,brand=My SEO",
-  },
-  serp: {
-    primaryPlaceholder: "SEO title for your page",
-    secondaryPlaceholder: "url=https://example.com/blog/seo-guide,description=Compelling snippet for search click-through.",
-    helperText: "Secondary supports `url=` and `description=` to compute truncation warnings.",
-    secondaryVisible: true,
-    outputExtension: "txt",
-    outputMime: "text/plain;charset=utf-8",
-    examplePrimary: "Technical SEO Checklist for 2026",
-    exampleSecondary: "url=https://example.com/seo-checklist,description=Step-by-step technical SEO checklist to improve crawlability, indexing, and performance.",
-  },
-  vitals: {
-    primaryPlaceholder: "https://example.com",
-    helperText: "Enter a full URL for PSI-based vitals snapshot.",
-    secondaryVisible: false,
-    outputExtension: "json",
-    outputMime: "application/json;charset=utf-8",
-    examplePrimary: "https://example.com",
-  },
-  "robots-txt": {
-    primaryPlaceholder: "https://example.com",
-    secondaryPlaceholder: "bot=*,allow=/,disallow=/admin/|/internal/,crawl-delay=2",
-    helperText: "Secondary supports `bot`, `allow`, `disallow` (pipe-delimited), and `crawl-delay`.",
-    secondaryVisible: true,
-    outputExtension: "txt",
-    outputMime: "text/plain;charset=utf-8",
-    examplePrimary: "https://example.com",
-    exampleSecondary: "bot=Googlebot,allow=/,disallow=/staging/|/private/,crawl-delay=1",
-  },
-  "open-graph": {
-    primaryPlaceholder: "Open Graph title",
-    secondaryPlaceholder: "description=OG description,url=https://example.com/page,image=https://example.com/og.png",
-    helperText: "Secondary supports `description`, `url`, `image`, and `type`.",
-    secondaryVisible: true,
-    outputExtension: "txt",
-    outputMime: "text/plain;charset=utf-8",
-    examplePrimary: "My SEO Platform - Technical Audits",
-    exampleSecondary: "description=Run automated audits and AI visibility checks,url=https://example.com,image=https://example.com/og-home.png",
-  },
-  "meta-tags": {
-    primaryPlaceholder: "Page title",
-    secondaryPlaceholder: "description=Meta description,canonical=https://example.com/page,robots=index,follow",
-    helperText: "Secondary supports `description`, `canonical/url`, and `robots`.",
-    secondaryVisible: true,
-    outputExtension: "txt",
-    outputMime: "text/plain;charset=utf-8",
-    examplePrimary: "SEO Audit Platform",
-    exampleSecondary: "description=Production-grade SEO auditing and AI discovery tooling,canonical=https://example.com,robots=index,follow",
-  },
-  hreflang: {
-    primaryPlaceholder: "en,/en\\nen-us,/us\\nen-in,/in\\nx-default,/",
-    secondaryPlaceholder: "url=https://example.com",
-    helperText: "Primary supports `locale,path` per line. Secondary may contain base `url=`.",
-    secondaryVisible: true,
-    outputExtension: "txt",
-    outputMime: "text/plain;charset=utf-8",
-    examplePrimary: "en,/en\\nen-us,/us\\nfr,/fr\\nx-default,/",
-    exampleSecondary: "url=https://example.com",
-  },
-  "keyword-density": {
-    primaryPlaceholder: "Paste your content text here...",
-    secondaryPlaceholder: "keyword=seo,phrases=technical seo|site audit",
-    helperText: "Secondary supports `keyword=` and optional `phrases=` (pipe-separated).",
-    secondaryVisible: true,
-    primaryRows: 10,
-    outputExtension: "json",
-    outputMime: "application/json;charset=utf-8",
-    examplePrimary: "SEO strategy helps teams improve technical SEO and content SEO across key landing pages.",
-    exampleSecondary: "keyword=seo,phrases=technical seo|content seo",
-  },
-  redirects: {
-    primaryPlaceholder: "/old,/new,301\\n/blog-old,/blog-new,302",
-    secondaryPlaceholder: "format=nginx",
-    helperText: "Primary line format: `from,to,status`. Secondary `format=` supports nginx/apache/netlify/vercel/csv.",
-    secondaryVisible: true,
-    outputExtension: "txt",
-    outputMime: "text/plain;charset=utf-8",
-    examplePrimary: "/old-page,/new-page,301\\n/docs-v1,/docs,302",
-    exampleSecondary: "format=netlify",
-  },
-  "sitemap-generator": {
-    primaryPlaceholder: "https://example.com/|2026-03-05|daily|0.8",
-    helperText: "Per line: `url|lastmod|changefreq|priority` (metadata optional).",
-    secondaryVisible: false,
-    primaryRows: 10,
-    outputExtension: "xml",
-    outputMime: "application/xml;charset=utf-8",
-    examplePrimary: "https://example.com/|2026-03-05|daily|1.0\\nhttps://example.com/blog|2026-03-01|weekly|0.8",
-  },
-  "disavow-generator": {
-    primaryPlaceholder: "spamdomain.com\\nhttps://badsite.example/path",
-    helperText: "Add one domain or URL per line; output is normalized to `domain:` entries.",
-    secondaryVisible: false,
-    primaryRows: 10,
-    outputExtension: "txt",
-    outputMime: "text/plain;charset=utf-8",
-    examplePrimary: "spamdomain.com\\nhttps://toxic.example/bad-page",
-  },
-  "word-counter": {
-    primaryPlaceholder: "Paste content to analyze readability, word count, and reading time.",
-    helperText: "Returns words, chars, reading time, speaking time, and readability score.",
-    secondaryVisible: false,
-    primaryRows: 10,
-    outputExtension: "json",
-    outputMime: "application/json;charset=utf-8",
-    examplePrimary: "Search visibility improves when content is clear, structured, and written for user intent.",
-  },
-  "utm-builder": {
-    primaryPlaceholder: "https://example.com/landing-page",
-    secondaryPlaceholder: "source=newsletter,medium=email,campaign=spring-launch,content=cta-a",
-    helperText: "Secondary supports source/medium/campaign/term/content; returns URL + parsed map.",
-    secondaryVisible: true,
-    outputExtension: "txt",
-    outputMime: "text/plain;charset=utf-8",
-    examplePrimary: "https://example.com/pricing",
-    exampleSecondary: "source=linkedin,medium=paid-social,campaign=q2-demand,content=video-a",
-  },
-  "seo-checklist": {
-    primaryPlaceholder: "",
-    helperText: "Generates a practical launch checklist grouped by SEO workstream.",
-    secondaryVisible: false,
-    outputExtension: "md",
-    outputMime: "text/markdown;charset=utf-8",
-    examplePrimary: "",
-  },
-  "ai-suite": {
-    primaryPlaceholder: "scan-id-from-results-page",
-    helperText: "Provide a scan id from the results page to generate AI insights.",
-    secondaryVisible: false,
-    outputExtension: "json",
-    outputMime: "application/json;charset=utf-8",
-  },
-};
+  const path = { bulk: "/api/bulk-scan", compare: "/api/compare", "ai-suite": "/api/ai-suite" }[slug];
+  const payload = await post(path, { ...(slug === "ai-suite" ? { scanId: primary } : { urls: lines(primary) }), async: background });
+  return payload.async && typeof payload.pollUrl === "string" ? waitForJob(payload.pollUrl) : payload;
+}
 
-function profileForTool(slug: ToolSlug): ToolUiProfile {
-  return {
-    ...DEFAULT_PROFILE,
-    ...PROFILE_BY_TOOL[slug],
+function FieldInput({ field, value, error, scans, onChange }: { field: Field; value: string; error?: string; scans: ScanOption[]; onChange: (value: string) => void }) {
+  const { name, label, kind = "text", hint, placeholder, options, optional, ideal } = field;
+  const id = `field-${name}`;
+  const shared = {
+    id,
+    name,
+    value,
+    placeholder,
+    "aria-invalid": error ? true : undefined,
+    "aria-describedby": hint || error || ideal ? `${id}-note` : undefined,
+    onChange: (event: React.ChangeEvent<HTMLInputElement & HTMLTextAreaElement & HTMLSelectElement>) => onChange(event.target.value),
   };
+  const choices = kind === "scan" ? scans.map(({ id: scanId, label: page }) => [scanId, page] as const) : options;
+  const length = value.trim().length;
+  const fits = ideal && length >= ideal[0] && length <= ideal[1];
+
+  return (
+    <div>
+      <label htmlFor={id} className="flex items-baseline justify-between gap-3 text-[15px] font-medium">
+        {label}
+        {optional ? <span className="text-sm font-normal text-muted-foreground">Optional</span> : null}
+      </label>
+      <div className="mt-2">
+        {choices ? (
+          <NativeSelect {...shared}>
+            {kind === "scan" ? <NativeSelectOption value="">Choose a page</NativeSelectOption> : null}
+            {choices.map(([option, text]) => <NativeSelectOption key={option} value={option}>{text}</NativeSelectOption>)}
+          </NativeSelect>
+        ) : kind === "urls" || kind === "lines" ? (
+          <Textarea {...shared} rows={4} spellCheck={false} autoCapitalize="none" className="font-mono text-base" />
+        ) : kind === "prose" ? (
+          <Textarea {...shared} rows={name === "text" ? 9 : 3} className={name === "text" ? "max-h-96" : undefined} />
+        ) : (
+          <Input {...shared} type={kind === "date" ? "date" : "text"} inputMode={kind === "url" ? "url" : undefined} autoCapitalize={kind === "url" ? "none" : undefined} spellCheck={kind === "url" ? false : undefined} />
+        )}
+      </div>
+      {error || hint || ideal ? (
+        <p id={`${id}-note`} className={cn("mt-2 text-sm", error ? "font-medium text-destructive" : "text-muted-foreground")}>
+          {error ?? hint}
+          {!error && ideal ? <span className={fits ? "text-good" : undefined}>{length} characters. Aim for {ideal[0]} to {ideal[1]}.</span> : null}
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
-export function ToolWorkbench({ slug, initialScanId }: { slug: ToolSlug; initialScanId?: string }) {
-  const [primary, setPrimary] = useState(initialScanId ?? "");
-  const [secondary, setSecondary] = useState("");
-  const [output, setOutput] = useState<string>("");
+export function ToolWorkbench({ slug, prefill = {}, scans = [] }: { slug: ToolSlug; prefill?: Values; scans?: ScanOption[] }) {
+  const spec = TOOL_SPECS[slug];
+  const canRunInBackground = slug === "bulk" || slug === "compare" || slug === "ai-suite";
+  const [values, setValues] = useState<Values>(() => ({ ...Object.fromEntries(spec.fields.map(({ name, initial = "" }) => [name, initial])), ...prefill }));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [background, setBackground] = useState(false);
   const [pending, setPending] = useState(false);
-  const [asyncMode, setAsyncMode] = useState(true);
-  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const [failure, setFailure] = useState<string | null>(null);
+  const [result, setResult] = useState<ResultData | null>(null);
+  const resultRef = useRef<HTMLElement>(null);
 
-  const meta = TOOL_CONFIG[slug];
-  const profile = useMemo(() => profileForTool(slug), [slug]);
-  const supportsAsync = slug === "bulk" || slug === "compare" || slug === "ai-suite";
+  // On a phone the result lands below the form, so bring it into view.
+  useEffect(() => {
+    if ((result || failure) && matchMedia("(max-width: 1279px)").matches) resultRef.current?.scrollIntoView({ block: "start" });
+  }, [result, failure]);
 
-  function buildIdempotencyKey(): string {
-    return `${slug}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  }
-
-  async function pollJobUntilTerminal(pollUrl: string): Promise<Record<string, unknown>> {
-    const maxPolls = 60;
-    for (let attempt = 0; attempt < maxPolls; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-      const response = await fetch(pollUrl, {
-        headers: {
-          "cache-control": "no-store",
-        },
-      });
-      const payload = (await response.json().catch(() => ({}))) as {
-        error?: string;
-        job?: { status?: string };
-      };
-
-      if (!response.ok) {
-        return payload as Record<string, unknown>;
-      }
-
-      setOutput(pretty({ ...payload, pollAttempt: attempt + 1 }));
-      const status = payload.job?.status;
-      if (status === "COMPLETED" || status === "FAILED") {
-        return payload as Record<string, unknown>;
-      }
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const found = validate(spec, values);
+    setErrors(found);
+    const first = spec.fields.find(({ name }) => found[name]);
+    if (first) {
+      form.querySelector<HTMLElement>(`#field-${first.name}`)?.focus();
+      return;
     }
-
-    return { error: "Polling timed out before job reached terminal status." };
-  }
-
-  async function run() {
     setPending(true);
-    setCopyStatus("idle");
+    setFailure(null);
+    setResult(null);
     try {
-      if (slug === "bulk") {
-        const urls = lineList(primary);
-        const response = await fetch("/api/bulk-scan", {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "Idempotency-Key": buildIdempotencyKey(),
-          },
-          body: JSON.stringify({ urls, async: supportsAsync && asyncMode }),
-        });
-        const payload = (await response.json().catch(() => ({}))) as { async?: boolean; pollUrl?: string };
-        setOutput(pretty(payload));
-        if (payload.async && payload.pollUrl) {
-          const finalPayload = await pollJobUntilTerminal(payload.pollUrl);
-          setOutput(pretty(finalPayload));
-        }
-      } else if (slug === "compare") {
-        const urls = lineList(primary);
-        const response = await fetch("/api/compare", {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "Idempotency-Key": buildIdempotencyKey(),
-          },
-          body: JSON.stringify({ urls, async: supportsAsync && asyncMode }),
-        });
-        const payload = (await response.json().catch(() => ({}))) as { async?: boolean; pollUrl?: string };
-        setOutput(pretty(payload));
-        if (payload.async && payload.pollUrl) {
-          const finalPayload = await pollJobUntilTerminal(payload.pollUrl);
-          setOutput(pretty(finalPayload));
-        }
-      } else if (slug === "vitals") {
-        const response = await fetch(`/api/vitals?url=${encodeURIComponent(primary)}`);
-        setOutput(pretty(await response.json()));
-      } else if (slug === "ai-suite") {
-        const response = await fetch("/api/ai-suite", {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "Idempotency-Key": buildIdempotencyKey(),
-          },
-          body: JSON.stringify({ scanId: primary, async: supportsAsync && asyncMode }),
-        });
-        const payload = (await response.json().catch(() => ({}))) as { async?: boolean; pollUrl?: string };
-        setOutput(pretty(payload));
-        if (payload.async && payload.pollUrl) {
-          const finalPayload = await pollJobUntilTerminal(payload.pollUrl);
-          setOutput(pretty(finalPayload));
-        }
-      } else {
-        const response = await fetch(`/api/tools/${slug}`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            primary,
-            secondary,
-          }),
-        });
-        const payload = (await response.json().catch(() => ({}))) as {
-          error?: string;
-          output?: string;
-          generatedAt?: number;
-        };
-        if (!response.ok) {
-          setOutput(pretty(payload));
-          return;
-        }
-        setOutput(payload.output ?? pretty(payload));
-      }
+      setResult(await send(slug, values, background));
     } catch (error) {
-      setOutput(pretty({ error: error instanceof Error ? error.message : "Tool execution failed" }));
+      setFailure(error instanceof TypeError ? "We couldn't reach the server. Check your connection and try again." : error instanceof Error ? error.message : "That didn't work. Try again.");
     } finally {
       setPending(false);
     }
   }
 
-  function loadExample() {
-    setPrimary(profile.examplePrimary ?? "");
-    setSecondary(profile.exampleSecondary ?? "");
-    setOutput("");
-    setCopyStatus("idle");
-  }
-
-  async function copyOutput() {
-    if (!output) return;
-    try {
-      await navigator.clipboard.writeText(output);
-      setCopyStatus("copied");
-    } catch {
-      setCopyStatus("failed");
-    }
-  }
-
-  function downloadOutput() {
-    if (!output) return;
-    const blob = new Blob([output], { type: profile.outputMime });
-    const url = window.URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `${slug}-output.${profile.outputExtension}`;
-    anchor.click();
-    window.URL.revokeObjectURL(url);
+  function change(name: string, value: string) {
+    setValues((current) => ({ ...current, [name]: value }));
+    setErrors((current) => {
+      const next = { ...current };
+      delete next[name];
+      return next;
+    });
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.05fr_1fr]">
-      <Card className="border-slate-200">
-        <CardHeader>
-          <CardTitle>{meta.title}</CardTitle>
-          <CardDescription>{meta.description}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Textarea
-            value={primary}
-            onChange={(event) => setPrimary(event.target.value)}
-            className="min-h-40"
-            placeholder={profile.primaryPlaceholder}
-            rows={profile.primaryRows}
-          />
-          {profile.secondaryVisible ? (
-            <Input
-              value={secondary}
-              onChange={(event) => setSecondary(event.target.value)}
-              placeholder={profile.secondaryPlaceholder ?? "Secondary input (optional)"}
-            />
-          ) : null}
-          {supportsAsync ? (
-            <div className="flex items-center gap-2">
-              <Switch checked={asyncMode} onCheckedChange={setAsyncMode} />
-              <p className="text-xs text-slate-600">Run in background async mode</p>
-            </div>
-          ) : null}
-          <p className="text-xs text-slate-500">{profile.helperText}</p>
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={run} disabled={pending}>
-              {pending ? "Running..." : "Run tool"}
-            </Button>
-            {profile.examplePrimary !== undefined || profile.exampleSecondary !== undefined ? (
-              <Button variant="outline" onClick={loadExample} disabled={pending}>
-                <FlaskConical className="size-4" />
-                Load example
-              </Button>
-            ) : null}
+    <div className="grid items-start gap-6 xl:grid-cols-2">
+      <form onSubmit={onSubmit} noValidate aria-label="Tool input" className="rounded-2xl border bg-card p-5 sm:p-7">
+        {spec.fields.length ? (
+          <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
+            {spec.fields.map((field) =>
+              field.when && !field.when(values) ? null : (
+                <div key={field.name} className={field.half ? undefined : "sm:col-span-2"}>
+                  <FieldInput field={field} value={values[field.name] ?? ""} error={errors[field.name]} scans={scans} onChange={(value) => change(field.name, value)} />
+                </div>
+              ),
+            )}
           </div>
-        </CardContent>
-      </Card>
+        ) : (
+          <p className="text-muted-foreground">Nothing to fill in. The list covers technical work, page content and monitoring.</p>
+        )}
 
-      <Card className="border-slate-200">
-        <CardHeader>
-          <CardTitle>Output</CardTitle>
-          <CardDescription>Generated result from the selected tool.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="mb-3 flex flex-wrap gap-2">
-            <Button variant="outline" onClick={copyOutput} disabled={!output}>
-              <Copy className="size-4" />
-              {copyStatus === "copied" ? "Copied" : "Copy"}
-            </Button>
-            <Button variant="outline" onClick={downloadOutput} disabled={!output}>
-              <Download className="size-4" />
-              Download
-            </Button>
+        {canRunInBackground ? (
+          <label className="mt-6 flex min-h-11 cursor-pointer items-center gap-3">
+            <Switch checked={background} onCheckedChange={setBackground} />
+            <span>Run in the background<span className="block text-sm text-muted-foreground">You can leave this page. The result goes to your dashboard.</span></span>
+          </label>
+        ) : null}
+
+        <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+          <Button type="submit" size="lg" disabled={pending || (slug === "ai-suite" && scans.length === 0)}>
+            {pending ? "Working" : spec.action}
+            {pending ? <LoaderCircle className="animate-spin" /> : <ArrowRight />}
+          </Button>
+          {spec.example ? (
+            <Button type="button" size="lg" variant="ghost" disabled={pending} onClick={() => { setValues(spec.example!); setErrors({}); }}>Fill in an example</Button>
+          ) : null}
+        </div>
+      </form>
+
+      <section ref={resultRef} aria-label="Result" aria-live="polite" aria-busy={pending} className="min-w-0 scroll-mt-20 rounded-2xl border bg-card xl:sticky xl:top-6">
+        {failure ? (
+          <div className="p-5 sm:p-7">
+            <h2 className="text-2xl text-bad">Nothing was created</h2>
+            <p className="mt-2">{failure}</p>
           </div>
-          <pre className="max-h-[480px] overflow-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-100">{output || "Run the tool to see output."}</pre>
-          {copyStatus === "failed" ? <p className="mt-2 text-xs text-red-600">Copy failed. Please copy manually.</p> : null}
-        </CardContent>
-      </Card>
+        ) : result ? (
+          <ToolResult slug={slug} data={result} />
+        ) : (
+          <div className={cn("grid min-h-72 place-items-center rounded-2xl p-7 text-center xl:min-h-96", pending && "m-shimmer")}>
+            <div>
+              <ToolArt slug={slug} className="mx-auto h-28" />
+              <p className="mt-6 text-muted-foreground">
+                {pending ? (canRunInBackground ? "This can take up to a minute." : "Working on it.") : slug === "ai-suite" && scans.length === 0 ? "Audit a page first, then score it here." : "Your result shows here."}
+              </p>
+              {slug === "ai-suite" && scans.length === 0 ? <Button asChild className="mt-5"><Link href="/#audit">Audit a page</Link></Button> : null}
+            </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -33,13 +34,8 @@ export function AiPreferencesForm({ initialPreferences, effectiveProvider, effec
     try {
       const response = await fetch("/api/settings/ai", {
         method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          provider,
-          model,
-        }),
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ provider, model }),
       });
 
       const payload = (await response.json().catch(() => ({}))) as Partial<SettingsResponse> & { error?: string };
@@ -66,44 +62,44 @@ export function AiPreferencesForm({ initialPreferences, effectiveProvider, effec
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <div className="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)]">
-        <label className="space-y-1">
-          <span className="text-sm font-medium text-slate-800">Provider</span>
-          <NativeSelect value={provider} onChange={(event) => setProvider(event.target.value as UserAiPreferences["provider"])}>
-            <NativeSelectOption value="system">System default</NativeSelectOption>
-            <NativeSelectOption value="openai">OpenAI</NativeSelectOption>
-            <NativeSelectOption value="openrouter">OpenRouter</NativeSelectOption>
-          </NativeSelect>
+    <form onSubmit={onSubmit} className="space-y-6">
+      <div className="grid gap-6 sm:grid-cols-2">
+        <label className="block text-[15px] font-medium">
+          Provider
+          <span className="mt-2 block font-normal">
+            <NativeSelect value={provider} onChange={(event) => setProvider(event.target.value as UserAiPreferences["provider"])}>
+              <NativeSelectOption value="system">Default</NativeSelectOption>
+              <NativeSelectOption value="openai">OpenAI</NativeSelectOption>
+              <NativeSelectOption value="openrouter">OpenRouter</NativeSelectOption>
+            </NativeSelect>
+          </span>
         </label>
-
-        <label className="space-y-1">
-          <span className="text-sm font-medium text-slate-800">Model override</span>
+        <div>
+          <label htmlFor="ai-model" className="block text-[15px] font-medium">Model</label>
           <Input
+            id="ai-model"
+            aria-describedby="ai-model-note"
+            autoCapitalize="none"
+            spellCheck={false}
             value={model}
             onChange={(event) => setModel(event.target.value)}
             placeholder={provider === "openrouter" ? "google/gemma-3-4b-it:free" : "gpt-4.1-mini"}
+            className="mt-2"
           />
-          <p className="text-xs text-slate-500">
-            Leave blank to use the deployment default. OpenRouter free-model example: `google/gemma-3-4b-it:free`.
-          </p>
-        </label>
+          <p id="ai-model-note" className="mt-2 text-sm text-muted-foreground">Leave empty to use the default.</p>
+        </div>
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
-        <p>
-          Effective provider: <span className="font-medium text-slate-900">{resolved.effectiveProvider}</span>
-        </p>
-        <p>
-          Effective model: <span className="font-medium text-slate-900">{resolved.effectiveModel}</span>
-        </p>
-      </div>
+      <p className="rounded-lg bg-muted px-4 py-3">
+        In use now: {resolved.effectiveProvider === "openai" ? "OpenAI" : "OpenRouter"}, <span className="font-mono text-sm break-all">{resolved.effectiveModel}</span>
+      </p>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={pending}>
-          {pending ? "Saving..." : "Save AI settings"}
+      <div className="flex flex-wrap items-center gap-4">
+        <Button type="submit" disabled={pending} className="max-sm:w-full">
+          {pending ? <LoaderCircle className="animate-spin" /> : null}
+          {pending ? "Saving" : "Save model"}
         </Button>
-        {status ? <p className="text-sm text-slate-600">{status}</p> : null}
+        {status ? <p role={status === "Saved" ? "status" : "alert"} className={status === "Saved" ? "text-good" : "text-destructive"}>{status}</p> : null}
       </div>
     </form>
   );

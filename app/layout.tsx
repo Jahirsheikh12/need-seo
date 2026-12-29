@@ -1,36 +1,44 @@
-import type { Metadata } from "next";
-import { Space_Grotesk, IBM_Plex_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { DM_Mono, Funnel_Display, Funnel_Sans } from "next/font/google";
+import { ThemeProvider } from "next-themes";
 import "./globals.css";
-import { SiteHeader } from "@/components/seo/site-header";
 
-const spaceGrotesk = Space_Grotesk({
-  variable: "--font-space-grotesk",
-  subsets: ["latin"],
-});
+const display = Funnel_Display({ variable: "--font-funnel-display", subsets: ["latin"] });
+const sans = Funnel_Sans({ variable: "--font-funnel-sans", subsets: ["latin"] });
+const mono = DM_Mono({ variable: "--font-dm-mono", subsets: ["latin"], weight: ["400", "500"] });
 
-const plexMono = IBM_Plex_Mono({
-  variable: "--font-ibm-plex-mono",
-  subsets: ["latin"],
-  weight: ["400", "500"],
-});
+const description = "Audit any public web page. My SEO runs 33 checks, shows what each problem costs and tells you what to change.";
 
 export const metadata: Metadata = {
-  title: "My SEO Platform",
-  description: "Production-ready SEO auditing and AI optimization platform",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
+  title: { default: "My SEO: page audits for site owners", template: "%s | My SEO" },
+  description,
+  openGraph: { type: "website", siteName: "My SEO", title: "My SEO: page audits for site owners", description },
+  twitter: { card: "summary_large_image" },
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export const viewport: Viewport = {
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#111111" },
+  ],
+};
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
-      <body className={`${spaceGrotesk.variable} ${plexMono.variable} bg-slate-50 antialiased`}>
-        <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_#e0f2fe,_transparent_45%),radial-gradient(ellipse_at_bottom,_#f8fafc,_transparent_50%)]">
-          <SiteHeader />
-          <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">{children}</main>
-        </div>
+    <html
+      lang="en"
+      data-type="software"
+      data-radius="soft"
+      data-buttons="arrow"
+      className={`${display.variable} ${sans.variable} ${mono.variable}`}
+      suppressHydrationWarning
+    >
+      <body className="antialiased">
+        <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+          {children}
+        </ThemeProvider>
       </body>
     </html>
   );

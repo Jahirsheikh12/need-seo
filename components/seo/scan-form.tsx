@@ -1,67 +1,79 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LoaderCircle, Search } from "lucide-react";
+import { ArrowRight, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { isWebAddress } from "@/components/seo/tool-specs";
+import { cn } from "@/lib/utils";
 
-export function ScanForm() {
+export function ScanForm({ defaultUrl = "", className, note }: { defaultUrl?: string; className?: string; note?: string }) {
   const router = useRouter();
-  const [url, setUrl] = useState("");
+  const id = useId();
+  const [url, setUrl] = useState(defaultUrl);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Failures re-enable the form. On success it stays busy until the report page replaces it.
+  function fail(message: string) {
+    setError(message);
+    setPending(false);
+  }
+
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!isWebAddress(url)) {
+      setError("Enter a page address, such as yoursite.com/about.");
+      event.currentTarget.querySelector("input")?.focus();
+      return;
+    }
     setPending(true);
     setError(null);
 
     try {
       const response = await fetch("/api/scan", {
         method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ url }),
       });
-
       const payload = (await response.json().catch(() => ({}))) as { scanId?: string; error?: string };
-      if (!response.ok) {
-        setError(payload.error ?? "Scan failed");
+      if (!response.ok || !payload.scanId) {
+        fail(payload.error ?? "The audit didn't finish. Try again.");
         return;
       }
-
-      if (!payload.scanId) {
-        setError("Scan completed but no scan id was returned");
-        return;
-      }
-
       router.push(`/results/${payload.scanId}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
-    } finally {
-      setPending(false);
+    } catch {
+      fail("We couldn't reach the server. Check your connection and try again.");
     }
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-3">
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Input
+    <form onSubmit={onSubmit} noValidate className={className}>
+      <label htmlFor={id} className="mb-2 block text-left text-[15px] font-medium">Page address</label>
+      <div className={cn("relative flex flex-col gap-2 overflow-hidden rounded-lg border border-input bg-background p-1.5 transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/25 sm:flex-row", error && "border-destructive")}>
+        <input
+          id={id}
+          type="text"
+          inputMode="url"
+          autoComplete="url"
+          autoCapitalize="none"
+          spellCheck={false}
           value={url}
           onChange={(event) => setUrl(event.target.value)}
-          placeholder="https://example.com"
-          required
-          className="h-12 border-white/40 bg-white/90 text-base"
+          placeholder="yoursite.com/page"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={`${id}-note`}
+          readOnly={pending}
+          className="h-12 min-w-0 bg-transparent px-3 text-base sm:flex-1 outline-none placeholder:text-muted-foreground"
         />
-        <Button type="submit" className="h-12 min-w-32 bg-slate-900 text-white hover:bg-slate-800" disabled={pending}>
-          {pending ? <LoaderCircle className="size-4 animate-spin" /> : <Search className="size-4" />}
-          Scan
+        <Button type="submit" size="lg" disabled={pending} className="disabled:opacity-80">
+          {pending ? "Checking the page" : "Audit a page"}
+          {pending ? <LoaderCircle className="animate-spin" /> : <ArrowRight />}
         </Button>
       </div>
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
-      <p className="text-xs text-slate-600">Free plan includes 3 scans/month. Upgrade for unlimited scans and AI insights.</p>
+      <p id={`${id}-note`} role={error ? "alert" : undefined} className={cn("mt-3 text-sm", error ? "font-medium text-destructive" : "text-muted-foreground", !error && !note && !pending && "hidden")}>
+        {error ?? (pending ? "This can take up to 20 seconds on a slow site." : note)}
+      </p>
     </form>
   );
 }

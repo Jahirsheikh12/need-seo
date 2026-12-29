@@ -1,92 +1,102 @@
 "use client";
+
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { Search, LayoutDashboard, WandSparkles, CircleDollarSign } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { useState } from "react";
+import { Menu } from "lucide-react";
+import { NavigationMenu } from "radix-ui";
+import { Logo } from "@/components/seo/logo";
+import { ThemeToggle } from "@/components/seo/theme-toggle";
+import { TOOL_GROUPS } from "@/components/seo/tool-nav";
+import { useAccount } from "@/components/seo/use-account";
 import { Button } from "@/components/ui/button";
-import { authClient, signOutCurrentSession } from "@/lib/auth-client";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+
+const word = "inline-flex h-11 cursor-pointer items-center gap-1 rounded-md px-3 text-[15px] font-medium whitespace-nowrap";
+
+function ToolsMenu({ onNavigate }: { onNavigate?: () => void }) {
+  return TOOL_GROUPS.map(({ title, tools }) => (
+    <div key={title}>
+      <p className="text-sm font-medium text-muted-foreground lg:px-3">{title}</p>
+      <ul className="mt-1 max-lg:grid max-lg:grid-cols-2 max-lg:gap-x-4">
+        {tools.map(({ slug, label, note }) => (
+          <li key={slug}>
+            <Link href={`/${slug}`} onClick={onNavigate} className="flex min-h-11 flex-col justify-center rounded-md transition-colors hover:bg-foreground/5 lg:px-3 lg:py-2">
+              <span className="font-medium">{label}</span>
+              <span className="hidden text-sm text-muted-foreground lg:block">{note}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ));
+}
 
 export function SiteHeader() {
-  const router = useRouter();
   const pathname = usePathname();
-  const [isSigningOut, setIsSigningOut] = useState(false);
-  const { data: session, isPending } = authClient.useSession();
-
-  const nextTarget = useMemo(() => {
-    if (!pathname || pathname === "/sign-in" || pathname === "/sign-up") {
-      return "/dashboard";
-    }
-    return pathname;
-  }, [pathname]);
-
-  async function signOut() {
-    setIsSigningOut(true);
-    try {
-      await signOutCurrentSession();
-      router.refresh();
-      router.push("/");
-    } finally {
-      setIsSigningOut(false);
-    }
-  }
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { user, pending, signOut, signingOut, signInHref, signUpHref } = useAccount();
+  const close = () => setMenuOpen(false);
+  const current = (href: string) => (pathname === href ? ("page" as const) : undefined);
 
   return (
-    <header className="border-b border-white/20 bg-white/75 backdrop-blur-xl">
-      <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-        <Link href="/" className="flex items-center gap-3">
-          <div className="rounded-xl bg-gradient-to-br from-cyan-500 via-sky-500 to-blue-600 p-2 text-white shadow-lg shadow-cyan-300/30">
-            <Search className="size-5" />
-          </div>
-          <div className="leading-tight">
-            <p className="text-sm font-semibold uppercase tracking-[0.15em] text-slate-500">SEO Platform</p>
-            <p className="text-lg font-semibold text-slate-900">My SEO Engine</p>
-          </div>
-        </Link>
+    <header className="fixed inset-x-0 top-0 z-40 h-14 border-b bg-background sm:h-18">
+      <a href="#content" className="sr-only z-50 rounded-md bg-primary px-4 py-3 font-medium text-primary-foreground focus:not-sr-only focus:absolute focus:left-3 focus:top-2">
+        Skip to content
+      </a>
+      <div className="wrap flex h-full items-center justify-between gap-4">
+        <Logo />
 
-        <nav className="hidden items-center gap-2 md:flex">
-          <Button variant="ghost" asChild>
-            <Link href="/dashboard" className="gap-2">
-              <LayoutDashboard className="size-4" />
-              Dashboard
-            </Link>
-          </Button>
-          <Button variant="ghost" asChild>
-            <Link href="/ai-suite" className="gap-2">
-              <WandSparkles className="size-4" />
-              AI Suite
-            </Link>
-          </Button>
-          <Button variant="ghost" asChild>
-            <Link href="/pricing" className="gap-2">
-              <CircleDollarSign className="size-4" />
-              Pricing
-            </Link>
-          </Button>
-        </nav>
+        <NavigationMenu.Root delayDuration={150} aria-label="Main" className="hidden lg:block">
+          <NavigationMenu.List className="flex">
+            <NavigationMenu.Item>
+              <NavigationMenu.Trigger className={word}><span className="draw">Tools</span></NavigationMenu.Trigger>
+              <NavigationMenu.Content className="fixed inset-x-0 top-18 border-b bg-background data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-1.5 data-[state=open]:duration-200">
+                <div className="wrap grid grid-cols-4 gap-6 py-8"><ToolsMenu /></div>
+              </NavigationMenu.Content>
+            </NavigationMenu.Item>
+            {[["/ai-suite", "AI search"], ["/pricing", "Pricing"], ...(user ? [["/dashboard", "Dashboard"]] : [])].map(([href, label]) => (
+              <NavigationMenu.Item key={href}>
+                <NavigationMenu.Link asChild>
+                  <Link href={href} aria-current={current(href)} className={word}><span className="draw">{label}</span></Link>
+                </NavigationMenu.Link>
+              </NavigationMenu.Item>
+            ))}
+          </NavigationMenu.List>
+        </NavigationMenu.Root>
 
-        <div className="flex items-center gap-2">
-          {session?.user ? (
-            <>
-              <p className="max-w-44 truncate text-sm text-slate-600">{session.user.email}</p>
-              <Button variant="outline" asChild>
-                <Link href="/settings/account">Settings</Link>
-              </Button>
-              <Button variant="default" onClick={signOut} disabled={isSigningOut}>
-                {isSigningOut ? "Signing out..." : "Sign out"}
-              </Button>
-            </>
-          ) : isPending ? (
-            <span className="text-sm text-slate-500">Checking session...</span>
-          ) : (
-            <>
-              <Button variant="outline" asChild>
-                <Link href={`/sign-in?next=${encodeURIComponent(nextTarget)}`}>Sign in</Link>
-              </Button>
-              <Button asChild>
-                <Link href={`/sign-up?next=${encodeURIComponent(nextTarget)}`}>Create account</Link>
-              </Button>
-            </>
-          )}
+        <div className="flex items-center gap-1">
+          <ThemeToggle />
+          {user || pending ? null : <Link href={signInHref} className={`${word} hidden lg:inline-flex`}><span className="draw">Sign in</span></Link>}
+          <Button asChild className="ml-2 hidden sm:inline-flex"><Link href="/#audit">Audit a page</Link></Button>
+
+          <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+            <SheetTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label="Menu" className="-mr-3 lg:hidden"><Menu className="size-5" /></Button>
+            </SheetTrigger>
+            <SheetContent side="right" aria-describedby={undefined} className="w-full gap-0 overflow-y-auto border-0 px-6 pb-8 sm:max-w-none sm:px-12 lg:hidden">
+              <SheetTitle className="flex h-14 shrink-0 items-center font-display text-xl font-normal sm:h-18">Menu</SheetTitle>
+              <nav aria-label="Menu" className="space-y-6 py-4">
+                <ul className="divide-y border-y text-xl">
+                  {[["/pricing", "Pricing"], ["/tools", "All tools"], ["/dashboard", "Dashboard"]].map(([href, label]) => (
+                    <li key={href}><Link href={href} onClick={close} aria-current={current(href)} className="flex h-14 items-center font-display">{label}</Link></li>
+                  ))}
+                </ul>
+                <ToolsMenu onNavigate={close} />
+              </nav>
+              <div className="mt-auto grid gap-3 pt-6">
+                <Button asChild size="lg"><Link href="/#audit" onClick={close}>Audit a page</Link></Button>
+                {user ? (
+                  <Button variant="outline" size="lg" disabled={signingOut} onClick={() => { close(); signOut(); }}>Sign out</Button>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3">
+                    <Button asChild variant="outline" size="lg"><Link href={signInHref} onClick={close}>Sign in</Link></Button>
+                    <Button asChild variant="outline" size="lg"><Link href={signUpHref} onClick={close}>Create account</Link></Button>
+                  </div>
+                )}
+              </div>
+            </SheetContent>
+          </Sheet>
         </div>
       </div>
     </header>

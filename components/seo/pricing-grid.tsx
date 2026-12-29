@@ -1,24 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, LoaderCircle } from "lucide-react";
-import type { PlanTier } from "@/lib/contracts";
-import { PLAN_DISPLAY } from "@/lib/plans";
+import Link from "next/link";
+import { ArrowRight, Check, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import type { PlanTier } from "@/lib/contracts";
+import { cn } from "@/lib/utils";
 
-const FEATURES: Record<PlanTier, string[]> = {
-  FREE: ["3 scans/month", "1 bulk run trial", "Basic tools"],
-  PRO: ["Unlimited scans", "Bulk + compare", "Export + share reports"],
-  AI: ["Everything in Pro", "AEO/GEO/PSEO scoring", "Higher AI monthly credits"],
-};
+export type Plan = { tier: PlanTier; name: string; price: string; description: string; features: string[] };
 
-export function PricingGrid({ currentPlan }: { currentPlan: PlanTier }) {
+/** Without `currentPlan` (the home page) the paid plans link to the pricing page. */
+export function PricingGrid({ plans, currentPlan }: { plans: Plan[]; currentPlan?: PlanTier }) {
   const [pending, setPending] = useState<PlanTier | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   async function upgradeTo(tier: PlanTier) {
-    if (tier === "FREE") return;
     setPending(tier);
     setMessage(null);
     try {
@@ -27,70 +23,50 @@ export function PricingGrid({ currentPlan }: { currentPlan: PlanTier }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ tier }),
       });
-      const payload = (await response.json().catch(() => ({}))) as {
-        error?: string;
-        message?: string;
-        checkoutUrl?: string;
-      };
-      if (!response.ok) {
-        setMessage(payload.error ?? "Upgrade failed");
-      } else {
-        if (payload.checkoutUrl) {
-          window.location.assign(payload.checkoutUrl);
-          return;
-        }
-        setMessage(payload.message ?? `Plan switched to ${tier}`);
-        window.location.reload();
-      }
+      const payload = (await response.json().catch(() => ({}))) as { error?: string; checkoutUrl?: string };
+      if (!response.ok) throw new Error(payload.error ?? "Checkout didn't open. Try again.");
+      if (payload.checkoutUrl) window.location.assign(payload.checkoutUrl);
+      else window.location.reload();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Upgrade failed");
-    } finally {
+      setMessage(error instanceof Error ? error.message : "Checkout didn't open. Try again.");
       setPending(null);
     }
   }
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 md:grid-cols-3">
-        {(Object.keys(PLAN_DISPLAY) as PlanTier[]).map((tier) => {
-          const plan = PLAN_DISPLAY[tier];
-          const active = tier === currentPlan;
+    <div>
+      <ul className="grid gap-4 lg:grid-cols-3 lg:gap-6">
+        {plans.map(({ tier, name, price, description, features }) => {
+          const recommended = tier === "PRO";
+          const [amount, period] = price.split("/");
+          const style = "mt-6 w-full";
+          const variant = recommended ? "default" : "outline";
           return (
-            <Card key={tier} className={active ? "border-cyan-500 shadow-lg" : "border-slate-200"}>
-              <CardHeader>
-                <CardTitle className="flex items-center justify-between">
-                  <span>{plan.name}</span>
-                  {active ? <span className="text-xs text-cyan-600">Current</span> : null}
-                </CardTitle>
-                <CardDescription>{plan.description}</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="mb-4 text-3xl font-semibold text-slate-900">{plan.price}</p>
-                <ul className="space-y-2 text-sm text-slate-600">
-                  {FEATURES[tier].map((feature) => (
-                    <li key={feature} className="flex items-center gap-2">
-                      <CheckCircle2 className="size-4 text-emerald-600" />
-                      {feature}
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-              <CardFooter>
-                <Button
-                  className="w-full"
-                  variant={active ? "outline" : "default"}
-                  disabled={active || pending !== null || tier === "FREE"}
-                  onClick={() => upgradeTo(tier)}
-                >
-                  {pending === tier ? <LoaderCircle className="size-4 animate-spin" /> : null}
-                  {active ? "Active" : tier === "FREE" ? "Included" : `Choose ${plan.name}`}
+            <li key={tier} className={cn("flex flex-col rounded-2xl border bg-card p-6 lg:p-7", recommended && "border-primary")}>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-2xl">{name}</h3>
+                {tier === currentPlan ? <span className="text-[15px] font-medium text-primary">Your plan</span> : null}
+              </div>
+              <p className="mt-4 font-display text-4xl tracking-tight">{amount}<span className="ml-1.5 font-sans text-base tracking-normal text-muted-foreground">{period ? "a month" : "always"}</span></p>
+              <p className="mt-3 lg:min-h-12">{description}</p>
+              {tier === "FREE" ? (
+                <Button asChild variant={variant} className={style}><Link href="/#audit">Start free</Link></Button>
+              ) : !currentPlan ? (
+                <Button asChild variant={variant} className={style}><Link href="/pricing">Get {name}{recommended ? <ArrowRight /> : null}</Link></Button>
+              ) : (
+                <Button variant={variant} className={style} disabled={tier === currentPlan || pending !== null} onClick={() => upgradeTo(tier)}>
+                  {tier === currentPlan ? "Active" : `Get ${name}`}
+                  {pending === tier ? <LoaderCircle className="animate-spin" /> : recommended && tier !== currentPlan ? <ArrowRight /> : null}
                 </Button>
-              </CardFooter>
-            </Card>
+              )}
+              <ul className="mt-6 space-y-2.5 border-t pt-5">
+                {features.map((feature) => <li key={feature} className="flex gap-3"><Check aria-hidden className="mt-1 size-4 shrink-0 text-primary" />{feature}</li>)}
+              </ul>
+            </li>
           );
         })}
-      </div>
-      {message ? <p className="text-sm text-slate-600">{message}</p> : null}
+      </ul>
+      {message ? <p role="alert" className="mt-6 font-medium text-destructive">{message}</p> : null}
     </div>
   );
 }
