@@ -1,15 +1,10 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { reconcileAllEntitlementsWithOptions, reconcileUserEntitlementWithOptions } from "../../lib/billing/reconciliation";
 import { getOrCreateUser, getUsage, upsertSubscription } from "../../lib/store";
-
-function resetInMemoryStore() {
-  (globalThis as { __seoPlatformDb?: unknown }).__seoPlatformDb = undefined;
-}
+import { resetDb } from "./db";
 
 describe("billing reconciliation dry-run contracts", () => {
-  beforeEach(() => {
-    resetInMemoryStore();
-  });
+  beforeEach(resetDb);
 
   it("does not mutate user plan or usage when dryRun is true", async () => {
     const userId = "user_dry_run";

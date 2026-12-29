@@ -27,8 +27,7 @@ export interface PreflightSnapshot {
 
 export interface PreflightConfig {
   appUrl?: string;
-  convexUrl?: string;
-  convexAdminKey?: string;
+  databaseUrl?: string;
   aiProvider?: string;
   aiModel?: string;
   openAiApiKey?: string;
@@ -116,21 +115,9 @@ export function evaluateOpsPreflight(
   );
 
   add(
-    hasValue(config.convexUrl)
-      ? makeCheck("convex_url", "pass", true, "Convex URL is configured.")
-      : makeCheck("convex_url", "fail", true, "Convex URL is missing.", "Set CONVEX_URL or NEXT_PUBLIC_CONVEX_URL."),
-  );
-
-  add(
-    hasValue(config.convexAdminKey)
-      ? makeCheck("convex_admin_key", "pass", false, "Convex admin key is configured.")
-      : makeCheck(
-          "convex_admin_key",
-          "warn",
-          false,
-          "CONVEX_ADMIN_KEY is not set.",
-          "Recommended for privileged server-side reconciliation tasks.",
-        ),
+    hasValue(config.databaseUrl)
+      ? makeCheck("database_url", "pass", true, "Postgres is configured.")
+      : makeCheck("database_url", "fail", true, "DATABASE_URL is missing.", "Set the Postgres connection string."),
   );
 
   const aiProvider = normalizeAiProvider(config.aiProvider);
@@ -361,8 +348,7 @@ export function evaluateCurrentOpsPreflight(target: PreflightTarget = "productio
   return evaluateOpsPreflight(
     {
       appUrl: env.appUrl,
-      convexUrl: env.convexUrl,
-      convexAdminKey: env.convexAdminKey,
+      databaseUrl: env.databaseUrl,
       aiProvider: env.aiProvider,
       aiModel: env.aiModel,
       openAiApiKey: env.openAiApiKey,

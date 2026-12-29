@@ -10,8 +10,7 @@ function floatFromEnv(value: string | undefined, fallback: number): number {
 
 export const env = {
   appUrl: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
-  convexUrl: process.env.CONVEX_URL ?? process.env.NEXT_PUBLIC_CONVEX_URL,
-  convexAdminKey: process.env.CONVEX_ADMIN_KEY,
+  databaseUrl: process.env.DATABASE_URL,
   pagespeedApiKey: process.env.GOOGLE_PAGESPEED_API_KEY,
   aiProvider: process.env.AI_PROVIDER ?? "openai",
   aiModel: process.env.AI_MODEL,

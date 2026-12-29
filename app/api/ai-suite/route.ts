@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAsyncJob } from "@/lib/async-jobs";
+import type { AISuiteResult } from "@/lib/contracts";
 import { beginIdempotentRequest, commitIdempotentRequest } from "@/lib/idempotency";
 import { recordOpsEvent } from "@/lib/observability";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
-import { consumeFeature, canUseFeature, resetIfNeeded } from "@/lib/usage";
 import { generateAiSuite } from "@/lib/ai/engine";
-import { getAiResult, getOrCreateUser, getScan, getUsage, saveAiResult, saveAsyncJob, setUsage } from "@/lib/store";
+import { getAiResult, getOrCreateUser, getScan, getUsage, reserveUsage, saveAiResult, saveAsyncJob } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { scanId?: string; async?: boolean };
@@ -48,20 +48,10 @@ export async function POST(request: NextRequest) {
 
   const user = await getOrCreateUser(userId);
 
-  let usage = resetIfNeeded(await getUsage(userId), user.plan);
-  const permission = canUseFeature(usage, "ai");
-  if (!permission.ok) {
-    await recordOpsEvent({ route, event: "usage_denied", level: "warn", userId, metadata: { reason: permission.reason } });
-    const denied = NextResponse.json({ error: permission.reason, usage }, { status: 429 });
-    applyRateLimitHeaders(denied, rateGate.headers);
-    setAnonymousIdentityCookie(denied, identity);
-    return denied;
-  }
-
   const existing = await getAiResult(body.scanId);
   if (existing) {
     await recordOpsEvent({ route, event: "ai_suite_cache_hit", userId, metadata: { scanId: body.scanId } });
-    const response = NextResponse.json({ result: existing, cached: true, usage });
+    const response = NextResponse.json({ result: existing, cached: true, usage: await getUsage(userId) });
     applyRateLimitHeaders(response, rateGate.headers);
     setAnonymousIdentityCookie(response, identity);
     return response;
@@ -76,10 +66,17 @@ export async function POST(request: NextRequest) {
     return notFound;
   }
 
-  if (body.async === true) {
-    usage = consumeFeature(usage, "ai");
-    await setUsage(usage);
+  const reservation = await reserveUsage(userId, "ai");
+  const { usage } = reservation;
+  if (!reservation.ok) {
+    await recordOpsEvent({ route, event: "usage_denied", level: "warn", userId, metadata: { reason: reservation.reason } });
+    const denied = NextResponse.json({ error: reservation.reason, usage }, { status: 429 });
+    applyRateLimitHeaders(denied, rateGate.headers);
+    setAnonymousIdentityCookie(denied, identity);
+    return denied;
+  }
 
+  if (body.async === true) {
     const job = createAsyncJob({
       userId,
       type: "AI_SUITE",
@@ -116,11 +113,14 @@ export async function POST(request: NextRequest) {
   }
 
   await recordOpsEvent({ route, event: "ai_suite_started", userId, metadata: { scanId: body.scanId } });
-  const result = await generateAiSuite(scan, user.aiPreferences);
-  await saveAiResult(result, userId);
-
-  usage = consumeFeature(usage, "ai");
-  await setUsage(usage);
+  let result: AISuiteResult;
+  try {
+    result = await generateAiSuite(scan, user.aiPreferences);
+    await saveAiResult(result, userId);
+  } catch (error) {
+    await reservation.refund();
+    throw error;
+  }
 
   const payload = { result, usage, cached: false };
   await commitIdempotentRequest({

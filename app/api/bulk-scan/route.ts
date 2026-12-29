@@ -7,8 +7,7 @@ import { PLAN_LIMITS } from "@/lib/plans";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { runAudit } from "@/lib/seo/engine";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
-import { consumeFeature, canUseFeature, resetIfNeeded } from "@/lib/usage";
-import { getOrCreateUser, getUsage, saveAsyncJob, saveBulkJob, saveScan, setUsage } from "@/lib/store";
+import { getOrCreateUser, reserveUsage, saveAsyncJob, saveBulkJob, saveScan } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { urls?: string[]; async?: boolean };
@@ -53,19 +52,16 @@ export async function POST(request: NextRequest) {
   const maxUrls = PLAN_LIMITS[user.plan].bulkMaxUrls;
   const targetUrls = urls.slice(0, maxUrls);
 
-  let usage = resetIfNeeded(await getUsage(userId), user.plan);
-  const permission = canUseFeature(usage, "bulk");
-  if (!permission.ok) {
-    await recordOpsEvent({ route, event: "usage_denied", level: "warn", userId, metadata: { reason: permission.reason } });
-    const denied = NextResponse.json({ error: permission.reason, usage }, { status: 429 });
+  const reservation = await reserveUsage(userId, "bulk");
+  const { usage } = reservation;
+  if (!reservation.ok) {
+    await recordOpsEvent({ route, event: "usage_denied", level: "warn", userId, metadata: { reason: reservation.reason } });
+    const denied = NextResponse.json({ error: reservation.reason, usage }, { status: 429 });
     setAnonymousIdentityCookie(denied, identity);
     return denied;
   }
 
   if (body.async === true) {
-    usage = consumeFeature(usage, "bulk");
-    await setUsage(usage);
-
     const job = createAsyncJob({
       userId,
       type: "BULK_SCAN",
@@ -112,29 +108,30 @@ export async function POST(request: NextRequest) {
     .filter((item) => item.result.status === "rejected")
     .map((item) => item.url);
 
-  for (const report of reports) {
-    await saveScan(report);
-  }
-
   const bulkStatus = failedUrls.length === 0 ? "COMPLETED" : reports.length > 0 ? "PARTIAL" : "FAILED";
-  await saveBulkJob({
-    id: jobId,
-    userId,
-    urls: targetUrls,
-    scanIds: reports.map((report) => report.scanId),
-    status: bulkStatus,
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-    summary: {
-      total: targetUrls.length,
-      completed: reports.length,
-      failed: failedUrls.length,
-      partial: reports.filter((report) => report.status === "PARTIAL").length,
-    },
-  });
-
-  usage = consumeFeature(usage, "bulk");
-  await setUsage(usage);
+  try {
+    for (const report of reports) {
+      await saveScan(report);
+    }
+    await saveBulkJob({
+      id: jobId,
+      userId,
+      urls: targetUrls,
+      scanIds: reports.map((report) => report.scanId),
+      status: bulkStatus,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      summary: {
+        total: targetUrls.length,
+        completed: reports.length,
+        failed: failedUrls.length,
+        partial: reports.filter((report) => report.status === "PARTIAL").length,
+      },
+    });
+  } catch (error) {
+    await reservation.refund();
+    throw error;
+  }
 
   const payload = {
     jobId,

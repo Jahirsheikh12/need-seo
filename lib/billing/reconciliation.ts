@@ -3,10 +3,8 @@ import { syncSubscriptionsFromProvider } from "@/lib/billing/provider-sync";
 import {
   getLatestSubscriptionByUser,
   getOrCreateUser,
-  getUsage,
   listSubscriptions,
   listUsers,
-  setUsage,
   updateUserPlan,
 } from "@/lib/store";
 
@@ -67,11 +65,6 @@ export async function reconcileUserEntitlementWithOptions(
   }
 
   const nextUser = changed ? await updateUserPlan(userId, expectedPlan) : user;
-
-  const usage = await getUsage(userId);
-  if (usage.tier !== expectedPlan) {
-    await setUsage({ ...usage, tier: expectedPlan });
-  }
 
   return {
     user: nextUser,

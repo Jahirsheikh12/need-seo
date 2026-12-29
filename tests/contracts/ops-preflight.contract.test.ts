@@ -7,8 +7,7 @@ describe("ops preflight contracts", () => {
       {
         appUrl: "https://app.example.com",
         betterAuthSecret: "a".repeat(48),
-        convexUrl: "https://example.convex.cloud",
-        convexAdminKey: "admin-key",
+        databaseUrl: "postgresql://db.example.com/app",
         aiProvider: "openai",
         openAiModel: "gpt-4.1-mini",
         openAiApiKey: "sk-live-123",
@@ -63,7 +62,7 @@ describe("ops preflight contracts", () => {
       {
         appUrl: "https://app.example.com",
         betterAuthSecret: "c".repeat(48),
-        convexUrl: "https://example.convex.cloud",
+        databaseUrl: "postgresql://db.example.com/app",
         aiProvider: "openrouter",
         openRouterApiKey: "or-key",
         openRouterModel: "google/gemma-3-4b-it:free",
@@ -88,7 +87,7 @@ describe("ops preflight contracts", () => {
       {
         appUrl: "https://app.example.com",
         betterAuthSecret: "d".repeat(48),
-        convexUrl: "https://example.convex.cloud",
+        databaseUrl: "postgresql://db.example.com/app",
         aiProvider: "mystery-provider",
         billingMode: "mock",
         billingReconcileToken: "ops-token-123",
@@ -112,7 +111,7 @@ describe("ops preflight contracts", () => {
       {
         appUrl: "https://app.example.com",
         betterAuthSecret: "b".repeat(48),
-        convexUrl: "https://example.convex.cloud",
+        databaseUrl: "postgresql://db.example.com/app",
         aiProvider: "openai",
         billingMode: "mock",
         billingReconcileToken: "ops-token-123",
@@ -138,7 +137,7 @@ describe("ops preflight contracts", () => {
       {
         appUrl: "https://app.example.com",
         betterAuthSecret: "e".repeat(48),
-        convexUrl: "https://example.convex.cloud",
+        databaseUrl: "postgresql://db.example.com/app",
         aiProvider: "openai",
         openAiApiKey: "sk-test-123",
         billingMode: "mock",

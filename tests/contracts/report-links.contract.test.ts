@@ -2,19 +2,20 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import { NextRequest } from "next/server";
 import { GET as getExportRoute } from "../../app/api/exports/[exportId]/route";
 import { GET as getShareRoute } from "../../app/api/reports/share/[token]/route";
-import { saveExport, saveShareToken } from "../../lib/store";
+import { getOrCreateUser, saveExport, saveScan, saveShareToken } from "../../lib/store";
+import { auditReport, resetDb } from "./db";
 
-function resetInMemoryStore() {
-  (globalThis as { __seoPlatformDb?: unknown }).__seoPlatformDb = undefined;
+async function createScan(scanId: string, userId: string) {
+  await getOrCreateUser(userId);
+  await saveScan(auditReport(scanId, userId));
 }
 
 describe("report links contract", () => {
-  beforeEach(() => {
-    resetInMemoryStore();
-  });
+  beforeEach(resetDb);
 
   it("returns 410 when export artifact is expired", async () => {
     const exportId = "export-expired";
+    await createScan("scan-1", "user-1");
     await saveExport({
       id: exportId,
       userId: "user-1",
@@ -37,6 +38,7 @@ describe("report links contract", () => {
 
   it("returns 403 when export belongs to another user", async () => {
     const exportId = "export-foreign";
+    await createScan("scan-2", "owner-user");
     await saveExport({
       id: exportId,
       userId: "owner-user",
@@ -56,6 +58,7 @@ describe("report links contract", () => {
   });
 
   it("returns 404 for invalid or expired share tokens", async () => {
+    await createScan("scan-3", "user-1");
     const share = await saveShareToken("scan-3", "user-1", -1);
     const request = new NextRequest(`http://localhost/api/reports/share/${share.token}`);
     const response = await getShareRoute(request, { params: Promise.resolve({ token: share.token }) });

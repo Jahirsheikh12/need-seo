@@ -12,14 +12,13 @@ Production-focused SEO platform scaffold built with Next.js App Router.
 - Shareable reports and export links (R2-ready)
 - Utility tool workspace for all planned tool routes
 - Security headers and API rate limiting middleware
-- Convex schema scaffold for production persistence wiring
+- Postgres schema and migrations (`/drizzle`)
 
 ## Stack
 
 - Next.js 16 + TypeScript
 - Better Auth route wiring + UI flows (`/api/auth/[...all]`, `/sign-in`, `/sign-up`)
-- Convex-backed persistence with fallback store (`/lib/store.ts`, `/convex/*.ts`)
-- Better Auth persistent adapter over Convex (`/lib/auth-convex-adapter.ts`, `/convex/authRecords.ts`)
+- Postgres with Drizzle for app data and Better Auth (`/lib/store.ts`, `/lib/db`)
 - Dodo webhook handler (`/api/webhooks/dodo`)
 - Cloudflare R2 adapter (`lib/storage/r2.ts`)
 - Vercel AI SDK integration with selectable OpenAI/OpenRouter providers (`lib/ai/engine.ts`)
@@ -32,6 +31,18 @@ bun dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
+
+## Database
+
+Without `DATABASE_URL`, development and tests run on an in-memory Postgres (PGlite) that resets on restart.
+
+```bash
+bun run db:generate   # after changing lib/db/schema.ts, writes a migration to /drizzle
+bun run db:migrate    # applies migrations to DATABASE_URL
+
+# run the tests on a real Postgres; its database name must end in _test, and its data is wiped
+TEST_DATABASE_URL=postgresql://localhost/my_seo_test bun run test:contracts
+```
 
 ## E2E Tests
 
@@ -51,9 +62,7 @@ Copy `.env.example` values below into your local `.env.local`:
 
 - `NEXT_PUBLIC_APP_URL=http://localhost:3000`
 - `BETTER_AUTH_SECRET=change-me-in-production`
-- `NEXT_PUBLIC_CONVEX_URL=`
-- `CONVEX_URL=`
-- `CONVEX_ADMIN_KEY=`
+- `DATABASE_URL=`
 - `GOOGLE_PAGESPEED_API_KEY=`
 - `AI_PROVIDER=openai`
 - `AI_MODEL=`
@@ -118,8 +127,7 @@ Internal endpoint:
 - Billing checkout uses mock mode by default, and live Dodo checkout when `BILLING_MODE` is not `mock` and Dodo keys are configured.
 - AI Suite uses the Vercel AI SDK. Set `AI_PROVIDER=openai` for direct OpenAI usage or `AI_PROVIDER=openrouter` to use OpenRouter models, including free-tier models such as `google/gemma-3-4b-it:free`.
 - `/dashboard` and `/settings/*` require a valid Better Auth session.
-- Auth users/sessions/accounts/verifications persist in Convex when `CONVEX_URL` (or `NEXT_PUBLIC_CONVEX_URL`) is configured; otherwise Better Auth falls back to in-memory mode.
-- Persistence automatically uses Convex when `CONVEX_URL` or `NEXT_PUBLIC_CONVEX_URL` is set.
+- All data, sign-ins included, is stored in the Postgres database at `DATABASE_URL`. Production requires it.
 - Report/share/export storage is in-memory by default and upgrades automatically to R2 when env vars are set.
 - R2 is only needed if you want durable exported report files and stable download/share links across deploys; core scanning does not require it.
 - If you only need direct downloads, on-demand exports are enough and R2 can stay unset.

@@ -1,3 +1,7 @@
-import { authHandlers } from "@/lib/auth";
+import { getAuth } from "@/lib/auth";
 
-export const { GET, POST } = authHandlers;
+async function handler(request: Request) {
+  return (await getAuth()).handler(request);
+}
+
+export { handler as GET, handler as POST };

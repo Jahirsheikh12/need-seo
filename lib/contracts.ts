@@ -139,20 +139,6 @@ export interface RateLimitAuditEvent {
   userAgent?: string;
 }
 
-export interface ScanCheckRecord {
-  scanId: string;
-  userId: string;
-  key: string;
-  category: CheckCategory;
-  severity: Severity;
-  scoreImpact: number;
-  title: string;
-  recommendation: string;
-  description: string;
-  evidence?: string[];
-  createdAt: number;
-}
-
 export interface BulkJobRecord {
   id: string;
   userId: string;
