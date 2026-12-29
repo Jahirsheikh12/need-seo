@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAsyncJob } from "@/lib/async-jobs";
+import type { AuditReport } from "@/lib/contracts";
 import { beginIdempotentRequest, commitIdempotentRequest } from "@/lib/idempotency";
 import { recordOpsEvent } from "@/lib/observability";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { runAudit } from "@/lib/seo/engine";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
-import { consumeFeature, canUseFeature, resetIfNeeded } from "@/lib/usage";
-import { getOrCreateUser, getUsage, saveAsyncJob, saveScan, setUsage } from "@/lib/store";
+import { reserveUsage, saveAsyncJob, saveScan } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { url?: string; async?: boolean };
@@ -47,21 +47,16 @@ export async function POST(request: NextRequest) {
     return denied;
   }
 
-  const user = await getOrCreateUser(userId);
-
-  let usage = resetIfNeeded(await getUsage(userId), user.plan);
-  const permission = canUseFeature(usage, "scan");
-  if (!permission.ok) {
-    await recordOpsEvent({ route, event: "usage_denied", level: "warn", userId, metadata: { reason: permission.reason } });
-    const denied = NextResponse.json({ error: permission.reason, usage }, { status: 429 });
+  const reservation = await reserveUsage(userId, "scan");
+  const { usage } = reservation;
+  if (!reservation.ok) {
+    await recordOpsEvent({ route, event: "usage_denied", level: "warn", userId, metadata: { reason: reservation.reason } });
+    const denied = NextResponse.json({ error: reservation.reason, usage }, { status: 429 });
     setAnonymousIdentityCookie(denied, identity);
     return denied;
   }
 
   if (body.async === true) {
-    usage = consumeFeature(usage, "scan");
-    await setUsage(usage);
-
     const job = createAsyncJob({
       userId,
       type: "SCAN",
@@ -93,11 +88,14 @@ export async function POST(request: NextRequest) {
   }
 
   await recordOpsEvent({ route, event: "scan_started", userId, metadata: { url: rawUrl } });
-  const report = await runAudit(rawUrl, userId);
-  await saveScan(report);
-
-  usage = consumeFeature(usage, "scan");
-  await setUsage(usage);
+  let report: AuditReport;
+  try {
+    report = await runAudit(rawUrl, userId);
+    await saveScan(report);
+  } catch (error) {
+    await reservation.refund();
+    throw error;
+  }
 
   const payload = { scanId: report.scanId, status: report.status, usage };
   await commitIdempotentRequest({

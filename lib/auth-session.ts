@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { getAuth } from "@/lib/auth";
 
 export interface AuthSessionUser {
   userId: string;
@@ -10,27 +10,10 @@ export interface AuthSessionUser {
 }
 
 async function sessionFromHeaders(inputHeaders: Headers): Promise<AuthSessionUser | null> {
-  const authApi = auth.api as unknown as {
-    getSession: (input: { headers: Headers }) => Promise<{
-      session?: unknown;
-      user?: {
-        id?: string;
-        email?: string | null;
-        name?: string | null;
-      } | null;
-    } | null>;
-  };
-
+  const auth = await getAuth();
   try {
-    const session = await authApi.getSession({ headers: inputHeaders });
-    if (!session?.user?.id || !session?.session) {
-      return null;
-    }
-    return {
-      userId: session.user.id,
-      email: session.user.email ?? null,
-      name: session.user.name ?? null,
-    };
+    const session = await auth.api.getSession({ headers: inputHeaders });
+    return session && { userId: session.user.id, email: session.user.email, name: session.user.name };
   } catch {
     return null;
   }
