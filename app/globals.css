@@ -1,6 +1,5 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -28,19 +27,6 @@
   --color-bad: var(--bad);
   --color-ground: var(--ground);
   --color-night: var(--night);
-  --color-chart-1: var(--primary);
-  --color-chart-2: var(--warn);
-  --color-chart-3: var(--bad);
-  --color-chart-4: var(--good);
-  --color-chart-5: var(--muted-foreground);
-  --color-sidebar: var(--card);
-  --color-sidebar-foreground: var(--foreground);
-  --color-sidebar-primary: var(--primary);
-  --color-sidebar-primary-foreground: var(--primary-foreground);
-  --color-sidebar-accent: var(--accent);
-  --color-sidebar-accent-foreground: var(--accent-foreground);
-  --color-sidebar-border: var(--border);
-  --color-sidebar-ring: var(--ring);
   --font-sans: var(--font-funnel-sans);
   --font-display: var(--font-funnel-display);
   --font-mono: var(--font-dm-mono);
