@@ -1,24 +1,20 @@
 import { cookies } from "next/headers";
-import { randomUUID } from "node:crypto";
 import { getAuthSessionOnServer } from "@/lib/auth-session";
 import { reconcileUserEntitlement } from "@/lib/billing/reconciliation";
-import { USER_COOKIE } from "@/lib/session";
+import type { UserProfile } from "@/lib/contracts";
+import { readVisitorId, USER_COOKIE } from "@/lib/session";
 import { getOrCreateUser, getUsage } from "@/lib/store";
 
-export async function currentUserContext(options?: { userId?: string }) {
-  const session = options?.userId ? null : await getAuthSessionOnServer();
-  const cookieStore = await cookies();
-  const cookieValue = cookieStore.get(USER_COOKIE)?.value;
-  const userId = options?.userId ?? session?.userId ?? cookieValue ?? randomUUID();
-  const isAuthenticated = Boolean(options?.userId || session);
-  const user = isAuthenticated ? (await reconcileUserEntitlement(userId)).user : await getOrCreateUser(userId);
-  const usage = await getUsage(userId);
+/** The signed-in user or returning visitor. New visitors have no user until they do something. */
+export async function currentUser(): Promise<UserProfile | undefined> {
+  const session = await getAuthSessionOnServer();
+  if (session) return (await reconcileUserEntitlement(session.userId)).user;
 
-  return {
-    user,
-    usage,
-    auth: session,
-    isAuthenticated,
-    needsCookieBootstrap: !options?.userId && !session && !cookieValue,
-  };
+  const visitorId = readVisitorId((await cookies()).get(USER_COOKIE)?.value);
+  return visitorId ? getOrCreateUser(visitorId) : undefined;
+}
+
+export async function signedInUserContext(userId: string) {
+  const { user } = await reconcileUserEntitlement(userId);
+  return { user, usage: await getUsage(userId) };
 }

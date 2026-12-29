@@ -58,7 +58,7 @@ function hasValue(value: string | undefined): boolean {
   return Boolean(value && value.trim().length > 0);
 }
 
-function isSecureAuthSecret(secret: string | undefined): boolean {
+export function isSecureAuthSecret(secret: string | undefined): boolean {
   if (!hasValue(secret)) return false;
   const normalized = secret?.trim() ?? "";
   if (normalized.length < 32) return false;

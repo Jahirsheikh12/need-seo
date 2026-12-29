@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import { NextRequest } from "next/server";
 import { GET as getExportRoute } from "../../app/api/exports/[exportId]/route";
 import { GET as getShareRoute } from "../../app/api/reports/share/[token]/route";
+import { signVisitorId } from "../../lib/session";
 import { getOrCreateUser, saveExport, saveScan, saveShareToken } from "../../lib/store";
 import { auditReport, resetDb } from "./db";
 
@@ -27,7 +28,7 @@ describe("report links contract", () => {
     });
 
     const request = new NextRequest(`http://localhost/api/exports/${exportId}`, {
-      headers: { cookie: "seo_uid=user-1" },
+      headers: { cookie: `seo_uid=${signVisitorId("user-1")}` },
     });
     const response = await getExportRoute(request, { params: Promise.resolve({ exportId }) });
 
@@ -50,7 +51,7 @@ describe("report links contract", () => {
     });
 
     const request = new NextRequest(`http://localhost/api/exports/${exportId}`, {
-      headers: { cookie: "seo_uid=other-user" },
+      headers: { cookie: `seo_uid=${signVisitorId("other-user")}` },
     });
     const response = await getExportRoute(request, { params: Promise.resolve({ exportId }) });
 

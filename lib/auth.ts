@@ -3,14 +3,13 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { type Db, getDb } from "@/lib/db";
 import { authAccount, authSession, authUser, authVerification } from "@/lib/db/schema";
 import { env } from "@/lib/env";
+import { authSecret } from "@/lib/session";
 
 function createAuth(db: Db) {
   return betterAuth({
     baseURL: env.appUrl,
     basePath: "/api/auth",
-    secret:
-      process.env.BETTER_AUTH_SECRET ??
-      "dev-only-better-auth-secret-change-this-in-production-12345",
+    secret: authSecret(),
     emailAndPassword: {
       enabled: true,
     },

@@ -3,13 +3,13 @@ import { AiPreferencesForm } from "@/components/seo/ai-preferences-form";
 import { resolveAiProviderConfig } from "@/lib/ai/provider";
 import { requireAuthSession } from "@/lib/auth-session";
 import { env } from "@/lib/env";
-import { currentUserContext } from "@/lib/user-context";
+import { signedInUserContext } from "@/lib/user-context";
 
 export const metadata: Metadata = { title: "AI model" };
 
 export default async function AiSettingsPage() {
   const session = await requireAuthSession("/settings/ai");
-  const { user } = await currentUserContext({ userId: session.userId });
+  const { user } = await signedInUserContext(session.userId);
   const effective = resolveAiProviderConfig(env, user.aiPreferences);
 
   return (

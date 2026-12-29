@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { getAuthSessionFromRequest } from "@/lib/auth-session";
-import { USER_COOKIE } from "@/lib/session";
+import { readVisitorId, signVisitorId, USER_COOKIE } from "@/lib/session";
 
 export interface RequestIdentity {
   userId: string;
@@ -19,7 +19,7 @@ export async function resolveRequestIdentity(request: NextRequest): Promise<Requ
     };
   }
 
-  const cookieUserId = request.cookies.get(USER_COOKIE)?.value;
+  const cookieUserId = readVisitorId(request.cookies.get(USER_COOKIE)?.value);
   if (cookieUserId) {
     return {
       userId: cookieUserId,
@@ -40,7 +40,7 @@ export function setAnonymousIdentityCookie(response: NextResponse, identity: Req
     return;
   }
 
-  response.cookies.set(USER_COOKIE, identity.userId, {
+  response.cookies.set(USER_COOKIE, signVisitorId(identity.userId), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",

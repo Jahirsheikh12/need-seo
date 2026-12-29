@@ -4,13 +4,13 @@ import { UsageMeters } from "@/components/seo/usage-meters";
 import { Button } from "@/components/ui/button";
 import { requireAuthSession } from "@/lib/auth-session";
 import { PLAN_DISPLAY } from "@/lib/plans";
-import { currentUserContext } from "@/lib/user-context";
+import { signedInUserContext } from "@/lib/user-context";
 
 export const metadata: Metadata = { title: "Plan and usage" };
 
 export default async function BillingSettingsPage() {
   const session = await requireAuthSession("/settings/billing");
-  const { user, usage } = await currentUserContext({ userId: session.userId });
+  const { user, usage } = await signedInUserContext(session.userId);
   const plan = PLAN_DISPLAY[user.plan];
 
   return (
