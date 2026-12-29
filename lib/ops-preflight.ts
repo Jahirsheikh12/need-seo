@@ -275,7 +275,7 @@ export function evaluateOpsPreflight(
   add(
     hasValue(config.cronSecret)
       ? makeCheck("cron_secret", "pass", true, "Cron secret is configured.")
-      : makeCheck("cron_secret", "fail", true, "CRON_SECRET is missing.", "Required for Vercel cron handlers."),
+      : makeCheck("cron_secret", "fail", true, "CRON_SECRET is missing.", "Required for the timed and background jobs."),
   );
 
   if (hasValue(config.billingReconcileToken) && hasValue(config.cronSecret)) {

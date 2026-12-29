@@ -133,14 +133,13 @@ Internal endpoint:
 - Report downloads are stored in the private R2 bucket bound as `FILES` in `wrangler.jsonc`, and served by the app after it checks who owns them. `bun dev` uses a local copy of the bucket, so it needs no keys.
 - `OPS_ALERT_WEBHOOK_URL` is optional and is only used by `/api/internal/ops/alerts/cron` to post health alerts to Slack, Discord, PagerDuty, or another webhook receiver.
 
-## Vercel Cron Setup
+## Background and timed jobs
 
-- Cron schedule is configured in `vercel.json` to call `/api/internal/billing/reconcile/cron` every 6 hours.
-- Cron schedule is also configured to call `/api/internal/jobs/process` every 5 minutes.
-- Cron schedule is also configured to call `/api/internal/ops/alerts/cron` every 10 minutes.
-- Set `CRON_SECRET` in Vercel Project Environment Variables.
-- Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`, which is verified by the cron endpoint.
-- Keep `CRON_SECRET` different from `BILLING_RECONCILE_TOKEN` for least-privilege separation.
+- `worker.mjs` is the Cloudflare entry point. It passes web requests to the app, and calls the internal routes for queue messages and schedules.
+- A background job starts right away through the `my-seo-jobs` queue. The 5-minute schedule picks up anything the queue missed.
+- Every 5 minutes: `/api/internal/jobs/process`. Every 10 minutes: `/api/internal/ops/alerts/cron`. Every 6 hours: `/api/internal/billing/reconcile/cron`.
+- Schedules live in `wrangler.jsonc`. The routes need `CRON_SECRET`, which must differ from `BILLING_RECONCILE_TOKEN`.
+- `bun dev` doesn't run jobs by itself; `bun run preview` runs the queue.
 
 ## Billing Reconciliation Runbook
 

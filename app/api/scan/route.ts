@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAsyncJob } from "@/lib/async-jobs";
+import { createAsyncJob, enqueueAsyncJob } from "@/lib/async-jobs";
 import type { AuditReport } from "@/lib/contracts";
 import { beginIdempotentRequest, commitIdempotentRequest } from "@/lib/idempotency";
 import { recordOpsEvent } from "@/lib/observability";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { runAudit } from "@/lib/seo/engine";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
-import { getUsage, reserveUsage, saveAsyncJob, saveScan } from "@/lib/store";
+import { getUsage, reserveUsage, saveScan } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { url?: string; async?: boolean };
@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
       type: "SCAN",
       payload: { url: rawUrl },
     });
-    await saveAsyncJob(job);
+    await enqueueAsyncJob(job);
 
     const payload = {
       async: true,

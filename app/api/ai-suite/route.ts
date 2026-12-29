@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAsyncJob } from "@/lib/async-jobs";
+import { createAsyncJob, enqueueAsyncJob } from "@/lib/async-jobs";
 import type { AISuiteResult } from "@/lib/contracts";
 import { beginIdempotentRequest, commitIdempotentRequest } from "@/lib/idempotency";
 import { recordOpsEvent } from "@/lib/observability";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
 import { generateAiSuite } from "@/lib/ai/engine";
-import { getAiResult, getOrCreateUser, getScan, getUsage, reserveUsage, saveAiResult, saveAsyncJob } from "@/lib/store";
+import { getAiResult, getOrCreateUser, getScan, getUsage, reserveUsage, saveAiResult } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { scanId?: string; async?: boolean };
@@ -82,7 +82,7 @@ export async function POST(request: NextRequest) {
       type: "AI_SUITE",
       payload: { scanId: body.scanId },
     });
-    await saveAsyncJob(job);
+    await enqueueAsyncJob(job);
     await recordOpsEvent({
       route,
       event: "ai_suite_queued",

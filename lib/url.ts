@@ -19,15 +19,9 @@ function isPrivateIPv4(ip: string): boolean {
   return false;
 }
 
+/** Public IPv6 addresses are all in 2000::/3; 2002: can wrap a private IPv4 address. */
 function isPrivateIPv6(ip: string): boolean {
-  const normalized = ip.toLowerCase();
-  return (
-    normalized === "::1" ||
-    normalized === "::" ||
-    normalized.startsWith("fc") ||
-    normalized.startsWith("fd") ||
-    normalized.startsWith("fe80")
-  );
+  return !/^[23][0-9a-f]{3}:/i.test(ip) || /^2002:/i.test(ip);
 }
 
 function isRedirectStatus(status: number): boolean {
@@ -55,20 +49,21 @@ export async function assertSafeFetchUrl(url: string): Promise<void> {
     throw new Error("Only HTTP and HTTPS URLs are allowed");
   }
 
-  if (BLOCKED_HOSTS.has(parsed.hostname.toLowerCase())) {
+  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (BLOCKED_HOSTS.has(hostname)) {
     throw new Error("Blocked hostname");
   }
 
-  const literalIp = net.isIP(parsed.hostname);
-  if (literalIp === 4 && isPrivateIPv4(parsed.hostname)) {
+  const literalIp = net.isIP(hostname);
+  if (literalIp === 4 && isPrivateIPv4(hostname)) {
     throw new Error("Private IPv4 addresses are blocked");
   }
-  if (literalIp === 6 && isPrivateIPv6(parsed.hostname)) {
+  if (literalIp === 6 && isPrivateIPv6(hostname)) {
     throw new Error("Private IPv6 addresses are blocked");
   }
 
   if (!literalIp) {
-    const records = await dns.lookup(parsed.hostname, { all: true });
+    const records = await dns.lookup(hostname, { all: true });
     for (const record of records) {
       if (record.family === 4 && isPrivateIPv4(record.address)) {
         throw new Error("Resolved to private IPv4 address");

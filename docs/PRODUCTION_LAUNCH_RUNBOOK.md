@@ -54,7 +54,7 @@ curl -X POST "$APP_URL/api/internal/billing/reconcile" \
 
 ## 4. Deploy and Verify
 
-1. Deploy to Vercel production.
+1. Deploy to Cloudflare production.
 2. Validate key routes:
   - `/`
   - `/pricing`
