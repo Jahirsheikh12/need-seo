@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { LIMIT_ROWS, PLANS } from "@/components/seo/plans";
 import { PricingGrid } from "@/components/seo/pricing-grid";
-import { currentUserContext } from "@/lib/user-context";
+import { currentUser } from "@/lib/user-context";
 
 export const metadata: Metadata = {
   title: "Pricing",
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 const INCLUDED = ["All 17 tools", "Share links", "PDF, Markdown and JSON downloads"];
 
 export default async function PricingPage() {
-  const { user } = await currentUserContext();
+  const user = await currentUser();
 
   return (
     <div className="space-y-20">
@@ -21,7 +21,7 @@ export default async function PricingPage() {
         <p className="mt-5 text-lg">Start free with three audits a month. Pay when you need more pages or more AI search scores.</p>
       </header>
       <h2 className="sr-only">Plans</h2>
-      <PricingGrid plans={PLANS} currentPlan={user.plan} />
+      <PricingGrid plans={PLANS} currentPlan={user?.plan ?? "FREE"} />
       <section>
         <h2 className="h2">Limits side by side</h2>
         <table className="mt-8 w-full table-fixed text-left">

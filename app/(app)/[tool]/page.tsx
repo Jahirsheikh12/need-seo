@@ -4,7 +4,7 @@ import { TOOL_SPECS } from "@/components/seo/tool-specs";
 import { ToolWorkbench } from "@/components/seo/tool-workbench";
 import { getScan, listScansByUser } from "@/lib/store";
 import { TOOL_CONFIG, type ToolSlug } from "@/lib/tools";
-import { currentUserContext } from "@/lib/user-context";
+import { currentUser } from "@/lib/user-context";
 
 type Props = { params: Promise<{ tool: string }>; searchParams: Promise<{ scanId?: string; url?: string }> };
 
@@ -18,8 +18,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 /** Audits the AI search tool can score: the visitor's own, plus the one a report linked here with. */
 async function auditedPages(scanId?: string) {
-  const { user } = await currentUserContext();
-  const scans = await listScansByUser(user.id);
+  const user = await currentUser();
+  const scans = user ? await listScansByUser(user.id) : [];
   const linked = scanId && !scans.some((scan) => scan.scanId === scanId) ? await getScan(scanId) : undefined;
   return [...(linked ? [linked] : []), ...scans]
     .filter(({ status }) => status !== "FAILED")

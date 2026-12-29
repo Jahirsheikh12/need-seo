@@ -10,7 +10,7 @@ import { requireAuthSession } from "@/lib/auth-session";
 import type { AsyncJobType } from "@/lib/contracts";
 import { PLAN_DISPLAY } from "@/lib/plans";
 import { listAsyncJobsByUser, listBulkJobsByUser, listCompareJobsByUser, listScansByUser } from "@/lib/store";
-import { currentUserContext } from "@/lib/user-context";
+import { signedInUserContext } from "@/lib/user-context";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -33,7 +33,7 @@ type Job = { id: string; title: string; detail: string; status: string; at: numb
 
 export default async function DashboardPage() {
   const session = await requireAuthSession("/dashboard");
-  const { user, usage } = await currentUserContext({ userId: session.userId });
+  const { user, usage } = await signedInUserContext(session.userId);
   const [scans, bulkJobs, compareJobs, asyncJobs] = await Promise.all([
     listScansByUser(user.id),
     listBulkJobsByUser(user.id),

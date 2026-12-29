@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { SignOutButton } from "@/components/seo/sign-out-button";
 import { requireAuthSession } from "@/lib/auth-session";
-import { currentUserContext } from "@/lib/user-context";
+import { signedInUserContext } from "@/lib/user-context";
 
 export const metadata: Metadata = { title: "Account" };
 
 export default async function AccountSettingsPage() {
   const session = await requireAuthSession("/settings/account");
-  const { user } = await currentUserContext({ userId: session.userId });
+  const { user } = await signedInUserContext(session.userId);
 
   return (
     <section>
