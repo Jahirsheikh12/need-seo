@@ -24,6 +24,10 @@ export async function POST(request: NextRequest) {
   }
 
   const identity = await resolveRequestIdentity(request);
+  if (!identity.isAuthenticated) {
+    // A visitor's plan would be lost with their cookie
+    return NextResponse.json({ error: "Create an account to choose a paid plan." }, { status: 401 });
+  }
   const userId = identity.userId;
   const route = "/api/billing/checkout";
 

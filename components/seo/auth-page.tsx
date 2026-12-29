@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
-import { AuthForm } from "@/components/seo/auth-form";
+import { AuthForm, type AuthMode } from "@/components/seo/auth-form";
 import { EXAMPLE } from "@/components/seo/example-report";
 import { levelOf, ScoreGauge } from "@/components/seo/score";
+import { googleSignIn } from "@/lib/auth";
 import { getAuthSessionOnServer } from "@/lib/auth-session";
 
 /** Only paths on this site: "//host" and "/\host" would leave it. */
@@ -9,9 +10,10 @@ function safePath(next?: string) {
   return next && /^\/(?![/\\])/.test(next) ? next : "/dashboard";
 }
 
-export async function AuthPage({ mode, next, title, lead }: { mode: "sign-in" | "sign-up"; next?: string; title: string; lead: string }) {
+export async function AuthPage({ mode, next, token, notice, title, lead }: { mode: AuthMode; next?: string; token?: string; notice?: string; title: string; lead: string }) {
   const nextPath = safePath(next);
-  if (await getAuthSessionOnServer()) redirect(nextPath);
+  // Resetting a password also works while signed in
+  if (mode !== "reset" && (await getAuthSessionOnServer())) redirect(nextPath);
   const fixes = EXAMPLE.checks.filter((check) => levelOf(check) !== "passed").slice(0, 5);
 
   return (
@@ -19,7 +21,7 @@ export async function AuthPage({ mode, next, title, lead }: { mode: "sign-in" | 
       <div className="mx-auto w-full max-w-md lg:mx-0 lg:py-6">
         <h1 className="text-4xl sm:text-5xl">{title}</h1>
         <p className="mt-4 text-lg">{lead}</p>
-        <AuthForm mode={mode} nextPath={nextPath} />
+        <AuthForm mode={mode} nextPath={nextPath} token={token} notice={notice} google={googleSignIn} />
       </div>
       <div aria-hidden className="hidden items-center overflow-hidden rounded-2xl bg-ground p-12 lg:flex">
         <div className="w-full rounded-lg border border-foreground/10 bg-card p-7">
