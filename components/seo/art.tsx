@@ -236,33 +236,6 @@ export function ToolArt({ slug, className }: { slug: ToolSlug; className?: strin
   return <Svg viewBox="0 0 160 90" className={className}>{SCENES[slug]}</Svg>;
 }
 
-/** Sign-in / sign-up: saved reports behind a lock that opens. */
-export function VaultArt({ className }: { className?: string }) {
-  return (
-    <Svg viewBox="0 0 320 300" className={className}>
-      <ellipse cx="160" cy="276" rx="104" ry="9" className="fill-foreground/8" />
-      {([[-15, 0.1], [13, 0.2]] as const).map(([angle, delay]) => (
-        <g key={angle} className="m-swing" style={vars({ transform: `rotate(${angle}deg)`, transformOrigin: "160px 250px", "--from": "0deg", "--d": `${delay}s` })}>
-          <rect x="98" y="50" width="124" height="164" rx="12" className={PAPER} />
-          <rect x="112" y="66" width="60" height="7" rx="3.5" className={LINE} /><rect x="112" y="82" width="90" height="5" rx="2.5" className={LINE} />
-        </g>
-      ))}
-      <rect x="92" y="40" width="136" height="176" rx="14" className={PAPER} />
-      <Bar x={108} y={58} w={64} h={8} delay={0.3} className="fill-foreground/60" />
-      <Bar x={108} y={74} w={92} h={5} delay={0.38} />
-      <circle cx="128" cy="116" r="20" strokeWidth="7" className="stroke-foreground/12" />
-      <circle cx="128" cy="116" r="20" strokeWidth="7" pathLength="100" strokeDasharray="82 100" className="m-arc stroke-primary" style={vars({ rotate: "-90deg", transformOrigin: "128px 116px", "--d": "0.4s" })} />
-      {[0, 1, 2].map((i) => <Bar key={i} x={162} y={102 + i * 13} w={[48, 36, 42][i]} h={5} delay={0.5 + i * 0.08} />)}
-      <path d="M108 182l22-14 20 8 26-22 34 10" pathLength="1" strokeWidth="3" className="m-draw stroke-primary" style={d(0.6)} />
-      <g className="m-slide" style={vars({ "--dy": "30px", "--d": "0.35s" })}>
-        <g className="m-swing" style={vars({ transform: "rotate(24deg)", transformOrigin: "242px 206px", "--from": "0deg", "--d": "0.95s" })}><path d="M208 212v-20a17 17 0 0 1 34 0v14" strokeWidth="8" className="stroke-foreground" /></g>
-        <rect x="194" y="208" width="62" height="52" rx="14" className="fill-primary" stroke="none" />
-        <circle cx="225" cy="230" r="6" className="fill-primary-foreground" stroke="none" /><path d="M225 232v11" strokeWidth="5" className="stroke-primary-foreground" />
-      </g>
-    </Svg>
-  );
-}
-
 /** Privacy: a shield passes usage data and keeps credentials out. */
 export function ShieldArt({ className }: { className?: string }) {
   return (

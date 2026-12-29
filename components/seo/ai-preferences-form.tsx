@@ -62,45 +62,44 @@ export function AiPreferencesForm({ initialPreferences, effectiveProvider, effec
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-5">
-      <div className="grid gap-5 md:grid-cols-[220px_minmax(0,1fr)]">
-        <label className="block space-y-2">
-          <span className="block text-sm font-medium text-foreground">Provider</span>
-          <NativeSelect value={provider} onChange={(event) => setProvider(event.target.value as UserAiPreferences["provider"])}>
-            <NativeSelectOption value="system">System default</NativeSelectOption>
-            <NativeSelectOption value="openai">OpenAI</NativeSelectOption>
-            <NativeSelectOption value="openrouter">OpenRouter</NativeSelectOption>
-          </NativeSelect>
+    <form onSubmit={onSubmit} className="space-y-6">
+      <div className="grid gap-6 sm:grid-cols-2">
+        <label className="block text-[15px] font-medium">
+          Provider
+          <span className="mt-2 block font-normal">
+            <NativeSelect value={provider} onChange={(event) => setProvider(event.target.value as UserAiPreferences["provider"])}>
+              <NativeSelectOption value="system">Default</NativeSelectOption>
+              <NativeSelectOption value="openai">OpenAI</NativeSelectOption>
+              <NativeSelectOption value="openrouter">OpenRouter</NativeSelectOption>
+            </NativeSelect>
+          </span>
         </label>
-
-        <label className="block space-y-2">
-          <span className="block text-sm font-medium text-foreground">Model override</span>
+        <div>
+          <label htmlFor="ai-model" className="block text-[15px] font-medium">Model</label>
           <Input
+            id="ai-model"
+            aria-describedby="ai-model-note"
+            autoCapitalize="none"
+            spellCheck={false}
             value={model}
             onChange={(event) => setModel(event.target.value)}
             placeholder={provider === "openrouter" ? "google/gemma-3-4b-it:free" : "gpt-4.1-mini"}
+            className="mt-2"
           />
-          <p className="text-xs text-muted-foreground">
-            Leave blank to use the deployment default. OpenRouter free-model example: <code className="font-mono text-foreground">google/gemma-3-4b-it:free</code>.
-          </p>
-        </label>
+          <p id="ai-model-note" className="mt-2 text-sm text-muted-foreground">Leave empty to use the default.</p>
+        </div>
       </div>
 
-      <div className="rounded-xl bg-muted/60 px-4 py-3 text-sm">
-        <p className="text-muted-foreground">
-          Effective provider: <span className="font-medium text-foreground">{resolved.effectiveProvider}</span>
-        </p>
-        <p className="text-muted-foreground">
-          Effective model: <span className="font-mono font-medium text-primary">{resolved.effectiveModel}</span>
-        </p>
-      </div>
+      <p className="rounded-lg bg-muted px-4 py-3">
+        In use now: {resolved.effectiveProvider === "openai" ? "OpenAI" : "OpenRouter"}, <span className="font-mono text-sm break-all">{resolved.effectiveModel}</span>
+      </p>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={pending}>
+      <div className="flex flex-wrap items-center gap-4">
+        <Button type="submit" disabled={pending} className="max-sm:w-full">
           {pending ? <LoaderCircle className="animate-spin" /> : null}
-          {pending ? "Saving…" : "Save AI settings"}
+          {pending ? "Saving" : "Save model"}
         </Button>
-        {status ? <p key={status} role="status" className="m-rise text-sm text-muted-foreground">{status}</p> : null}
+        {status ? <p role={status === "Saved" ? "status" : "alert"} className={status === "Saved" ? "text-good" : "text-destructive"}>{status}</p> : null}
       </div>
     </form>
   );

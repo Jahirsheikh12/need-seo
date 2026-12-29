@@ -1,197 +1,153 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, BrainCircuit, ChevronDown, FileCode, Gauge, Globe } from "lucide-react";
 import { ToolArt } from "@/components/seo/art";
-import { HeroScanner } from "@/components/seo/hero-scanner";
-import { Reveal } from "@/components/seo/motion";
-import { Meter, Odometer, SeverityChip, vars } from "@/components/seo/score";
-import type { Severity } from "@/lib/contracts";
-import { TOOL_CONFIG, TOOL_SLUGS } from "@/lib/tools";
+import { EXAMPLE } from "@/components/seo/example-report";
+import { PLANS } from "@/components/seo/plans";
+import { PricingGrid } from "@/components/seo/pricing-grid";
+import { ReportTour } from "@/components/seo/report-tour";
+import { ScanForm } from "@/components/seo/scan-form";
+import { CATEGORIES, ReportOverview, vars } from "@/components/seo/score";
+import { SiteFooter } from "@/components/seo/site-footer";
+import { SiteHeader } from "@/components/seo/site-header";
+import { TOOL_GROUPS } from "@/components/seo/tool-nav";
+import { Button } from "@/components/ui/button";
 
-const STATS = [
-  { value: 27, suffix: "+", label: "SEO checks" },
-  { value: 17, suffix: "", label: "Free tools" },
-  { value: 3, suffix: "", label: "AI engines" },
-  { value: 100, suffix: "%", label: "Open source" },
-];
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
-// `from` is where the row starts before it sorts into place, in rows.
-const ISSUES: { title: string; severity: Severity; from: number }[] = [
-  { title: "Meta description present", severity: "CRITICAL", from: 2 },
-  { title: "Primary H1 exists", severity: "CRITICAL", from: 2 },
-  { title: "Canonical URL declared", severity: "WARNING", from: -2 },
-  { title: "Site uses HTTPS", severity: "GOOD", from: -2 },
-];
+const STATEMENT = "Every check says what it found on your page, how many points it cost and what to change. When a tool can write the fix, it is one click away.".split(" ");
 
-const STEPS = [
-  { title: "Enter your URL", desc: "Paste any website URL into the scanner. Works with any publicly accessible page.", icon: Globe },
-  { title: "Instant analysis", desc: "Our engine runs 27+ checks across meta, content, technical, performance, and accessibility.", icon: Gauge },
-  { title: "AI recommendations", desc: "Get AI-powered AEO, GEO, and PSEO recommendations with actionable fix suggestions.", icon: BrainCircuit },
-  { title: "Fix and improve", desc: "Use our built-in tools to generate schemas, meta tags, sitemaps, and more.", icon: FileCode },
+const AI_SCORES = [
+  ["AEO", "Answer engines"],
+  ["GEO", "Generative search"],
+  ["PSEO", "Pages built from data"],
 ];
 
 const FAQ = [
-  ["Is this tool free to use?", "Yes! The free plan includes 3 scans per month, access to all 17 tools, and basic reporting. Upgrade to Pro or AI plan for unlimited scans, bulk analysis, and AI-powered recommendations."],
-  ["What SEO checks are included?", "We run 27+ checks across meta tags, content quality, technical SEO, performance, accessibility, and social tags. Each check includes severity rating, score impact, and actionable recommendations."],
-  ["How does the AI Suite work?", "The AI Suite uses three engines (OpenAI, OpenRouter, and system defaults) to generate AEO (Answer Engine Optimization), GEO (Generative Engine Optimization), and PSEO (Programmatic SEO) recommendations based on your scan results."],
-  ["Can I scan any website?", "You can scan any publicly accessible URL. Our scanner fetches the page, analyzes the HTML, checks meta tags, validates structured data, and measures key performance metrics."],
-  ["What tools are included?", "17 tools including Schema Generator, Meta Tags, Open Graph, Robots.txt, Sitemap Generator, SERP Preview, Keyword Density, Hreflang, Redirects, UTM Builder, Word Counter, Disavow Generator, and more."],
+  ["What does an audit check?", "33 things in six groups: title and description, content, technical setup, performance, accessibility and social sharing."],
+  ["How is the score worked out?", "A page starts at 100. Each failed check takes off a set number of points, and the report shows how many."],
+  ["Which pages can I audit?", "Any page that opens without a login. Private and local network addresses are refused."],
+  ["Does an audit change my site?", "No. It reads the page and looks for your robots.txt and sitemap.xml. It writes nothing."],
+  ["Does it see content added by JavaScript?", "No. It reads the HTML your server sends, so text that a script adds later isn't counted."],
+  ["Do I need an account?", "Not for three audits a month. An account keeps your reports together on a dashboard."],
 ];
 
-function SectionHead({ title, children }: { title: string; children?: React.ReactNode }) {
+function Wire({ delay = "0ms" }: { delay?: string }) {
   return (
-    <Reveal className="max-w-2xl">
-      <h2 className="text-3xl font-bold sm:text-[2.6rem] sm:leading-[1.1]">{title}</h2>
-      {children ? <p className="mt-4 text-muted-foreground sm:text-lg">{children}</p> : null}
-    </Reveal>
+    <svg viewBox="0 0 48 48" aria-hidden className="mx-auto size-10 rotate-90 text-primary lg:size-12 lg:rotate-0">
+      <path d="M0 24H48" stroke="currentColor" strokeWidth="2" className="m-flow" style={vars({ "--d": delay })} />
+    </svg>
   );
 }
-
-const PANEL = "flex flex-col overflow-hidden rounded-3xl border bg-card p-6 sm:p-8";
 
 export default function Home() {
   return (
     <>
-      <HeroScanner>
-        <h1 className="m-rise text-[2.6rem] font-bold leading-[1.05] sm:text-6xl lg:text-[3.6rem] xl:text-[4rem]">
-          Audit any URL. Get actionable SEO fixes in seconds.
-        </h1>
-        <p className="m-rise mt-6 max-w-lg text-base leading-relaxed text-muted-foreground sm:text-lg" style={vars({ "--d": "80ms" })}>
-          Paste your URL and receive a prioritized list of high-impact SEO issues with AI-powered recommendations. Free to start.
-        </p>
-      </HeroScanner>
-
-      <Reveal>
-        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-3xl border bg-border sm:grid-cols-4">
-          {STATS.map(({ value, suffix, label }) => (
-            <div key={label} className="flex flex-col-reverse gap-1 bg-card px-6 py-7 sm:px-8">
-              <dt className="text-sm text-muted-foreground">{label}</dt>
-              <dd className="text-4xl font-bold leading-[1.15] tracking-tight"><Odometer value={value} />{suffix}</dd>
+      <SiteHeader />
+      <main id="content">
+        <section id="audit" data-enter className="hero screen flex flex-col !pb-6 sm:!pb-10">
+          <div className="wrap flex flex-1 flex-col">
+            <div className="hero-text text-center">
+              <h1 className="h1 m-rise">SEO audits that tell you what to fix</h1>
+              <p className="m-rise mx-auto mt-5 max-w-2xl text-lg" style={vars({ "--d": "80ms" })}>
+                Enter a page address. My SEO runs 33 checks, shows the points each problem costs and lists the fixes in order.
+              </p>
+              <div className="m-rise mx-auto mt-5 max-w-xl" style={vars({ "--d": "160ms" })}>
+                <ScanForm note="3 audits a month are free. No account needed." />
+              </div>
             </div>
-          ))}
-        </dl>
-      </Reveal>
-
-      <section className="space-y-12 py-24 sm:py-32">
-        <SectionHead title="Everything you need to rank higher">
-          Comprehensive SEO auditing, AI-powered insights, and a full toolkit in one platform.
-        </SectionHead>
-
-        <Reveal replay className="grid gap-4 lg:grid-cols-5 lg:grid-rows-2">
-          <div className={`${PANEL} lg:col-span-3 lg:row-span-2`}>
-            <h3 className="text-xl font-bold sm:text-2xl">Prioritized SEO issues</h3>
-            <p className="mt-2 max-w-md leading-relaxed text-muted-foreground">
-              Critical, warning, and good signals with weighted scoring and evidence-based recommendations for every check.
-            </p>
-            <ul aria-hidden className="mt-auto space-y-2.5 pt-10">
-              {ISSUES.map(({ title, severity, from }, i) => (
-                <li
-                  key={title}
-                  className="m-slide flex h-16 items-center justify-between gap-3 rounded-2xl border bg-background px-4 text-sm font-medium sm:px-5 sm:text-base"
-                  style={vars({ "--dy": `calc(${from} * (100% + 0.625rem))`, "--d": `${450 + i * 60}ms` })}
-                >
-                  <span className="truncate">{title}</span>
-                  <SeverityChip severity={severity} />
-                </li>
-              ))}
-            </ul>
+            <div className="m-rise mt-6 flex flex-1 items-center rounded-2xl bg-ground p-4 sm:p-8" style={vars({ "--d": "240ms" })}>
+              <div data-ui className="mx-auto w-full max-w-5xl overflow-hidden rounded-lg border border-foreground/10 bg-card">
+                <p className="border-b px-5 py-3 text-[15px]">Report for example.com</p>
+                {/* Below xl the category scores would push the report off the first screen */}
+                <div className="[&>div]:rounded-none [&>div]:border-0 max-xl:[&>div]:grid-cols-2 max-xl:[&>div>div:last-child]:hidden max-xl:[&>div>ul]:border-t-0 max-xl:[&>div>ul]:border-l max-sm:[&>div>div]:p-3 max-sm:[&>div>ul]:p-3">
+                  <ReportOverview report={EXAMPLE} />
+                </div>
+              </div>
+            </div>
           </div>
+        </section>
 
-          <div className={`${PANEL} lg:col-span-2`}>
-            <h3 className="text-xl font-bold">AI search visibility</h3>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              AEO, GEO, and PSEO recommendations powered by 3 AI engines. Optimize for both traditional and AI search.
-            </p>
-            <div aria-hidden className="mt-auto space-y-3 pt-6">
-              {([["AEO", 82], ["GEO", 64], ["PSEO", 71]] as const).map(([name, score], i) => (
-                <div key={name} className="grid grid-cols-[3rem_1fr] items-center gap-3 text-sm font-semibold">
-                  {name}
-                  <Meter percent={score} delay={300 + i * 100} />
+        <section id="report" className="screen">
+          <div className="wrap">
+            <h2 className="h2">An audit report, costliest problem first</h2>
+            <p className="mt-4 mb-8 max-w-2xl text-lg">This is the audit of example.com. Pick a row to see what the check found and what it cost.</p>
+            <ReportTour />
+          </div>
+        </section>
+
+        <section data-moment="word-highlight" className="screen flex items-center bg-muted max-sm:min-h-0">
+          <div className="wrap">
+            <h2 className="statement max-w-6xl text-4xl leading-[1.15] sm:text-5xl lg:text-[4.25rem] lg:leading-[1.15]">
+              {STATEMENT.map((word, i) => <span key={i} style={vars({ "--i": i / STATEMENT.length })}>{word} </span>)}
+            </h2>
+          </div>
+        </section>
+
+        <section id="tools" className="screen bg-muted">
+          <div className="wrap">
+            <h2 className="h2">17 SEO tools for the fixes</h2>
+            <p className="mt-4 max-w-2xl text-lg">Write the missing tag, build the file or check the text, then copy the result into your site.</p>
+            <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-10 lg:grid-cols-4 lg:gap-x-6">
+              {TOOL_GROUPS.map(({ title, tools }) => (
+                <div key={title}>
+                  <div className="grid aspect-[4/3] place-items-center rounded-2xl bg-card"><ToolArt slug={tools[0].slug} className="w-5/6" /></div>
+                  <h3 className="mt-5 text-xl lg:text-2xl">{title}</h3>
+                  <ul className="mt-1">
+                    {tools.map(({ slug, label }) => (
+                      <li key={slug}><Link href={`/${slug}`} className="flex min-h-11 items-center"><span className="draw">{label}</span></Link></li>
+                    ))}
+                  </ul>
                 </div>
               ))}
             </div>
           </div>
+        </section>
 
-          <div className={`${PANEL} lg:col-span-2`}>
-            <h3 className="text-xl font-bold">17 integrated tools</h3>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              Schema generator, meta tags, sitemaps, robots.txt, keyword density, and more, all in one workspace.
-            </p>
-            <div className="mt-auto flex gap-3 pt-6">
-              {(["schema", "vitals", "hreflang"] as const).map((slug) => (
-                <span key={slug} className="min-w-0 flex-1 rounded-xl bg-muted/60 p-2"><ToolArt slug={slug} /></span>
-              ))}
+        <section id="ai-search" className="screen">
+          <div className="wrap grid items-start gap-12 lg:grid-cols-12 lg:gap-6">
+            <div className="lg:col-span-5 lg:pr-10">
+              <h2 className="h2">AI search scores from the same audit</h2>
+              <p className="mt-5 text-lg">Your category scores and ten costliest problems go to a model from OpenAI or OpenRouter. It returns three scores out of 100 and a list of changes to make.</p>
+              <Button asChild variant="outline" size="lg" className="mt-8 w-full sm:w-auto"><Link href="/ai-suite">Open AI search</Link></Button>
+            </div>
+            <div data-diagram className="grid items-center rounded-2xl bg-ground p-5 sm:p-8 lg:col-span-7 lg:min-h-150 lg:grid-cols-[1fr_auto_auto_auto_1fr]">
+              <ul className="grid grid-cols-2 gap-2 lg:grid-cols-1 lg:self-stretch">
+                {Object.values(CATEGORIES).map((label) => <li key={label} className="flex min-h-12 items-center rounded-lg bg-card px-4 py-2 text-[15px] leading-snug">{label}</li>)}
+              </ul>
+              <Wire />
+              <p className="rounded-lg bg-primary px-5 py-6 text-center font-display text-xl text-primary-foreground">AI model</p>
+              <Wire delay="-450ms" />
+              <ul className="grid gap-2 lg:self-stretch">
+                {AI_SCORES.map(([name, meaning]) => (
+                  <li key={name} className="flex flex-col justify-center rounded-lg bg-card px-4 py-3"><span className="block font-display text-2xl">{name}</span><span className="text-[15px]">{meaning}</span></li>
+                ))}
+              </ul>
             </div>
           </div>
-        </Reveal>
-      </section>
+        </section>
 
-      <section className="space-y-14 pb-24 sm:pb-32">
-        <SectionHead title="From URL to actionable insights">Get your SEO report in four simple steps.</SectionHead>
-        <Reveal>
-          <ol className="relative grid gap-10 lg:grid-cols-4 lg:gap-8">
-            <li aria-hidden className="absolute bottom-10 left-7 top-7 w-px lg:bottom-auto lg:left-7 lg:right-[calc(25%-3.5rem)] lg:h-px lg:w-auto">
-              <span className="block size-full bg-border" />
-              <span className="m-fade absolute inset-0 origin-top-left bg-primary lg:hidden" />
-              <span className="m-grow-x absolute inset-0 hidden bg-primary lg:block" style={{ animationDuration: "1.8s" }} />
-            </li>
-            {STEPS.map(({ title, desc, icon: Icon }, i) => (
-              <li key={title} className="relative grid grid-cols-[3.5rem_1fr] gap-x-5 lg:block">
-                <span className="m-pop grid size-14 place-items-center rounded-2xl border bg-card text-primary" style={vars({ "--d": `${i * 380}ms` })}>
-                  <Icon className="size-6" />
-                </span>
-                <div className="lg:mt-6">
-                  <h3 className="text-lg font-bold">{title}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{desc}</p>
+        <section id="pricing" className="screen bg-muted">
+          <div className="wrap">
+            <h2 className="h2 mb-10">Plans for one page or a whole site</h2>
+            <PricingGrid plans={PLANS} />
+          </div>
+        </section>
+
+        <section id="questions" className="screen bg-muted">
+          <div className="wrap">
+            <h2 className="h2">Questions about audits</h2>
+            <dl className="mt-10 grid gap-x-16 gap-y-8 md:grid-cols-2 lg:gap-y-12">
+              {FAQ.map(([question, answer]) => (
+                <div key={question} className="border-t border-foreground/15 pt-5">
+                  <dt className="font-display text-xl tracking-tight lg:text-2xl">{question}</dt>
+                  <dd className="mt-3 max-w-prose text-lg">{answer}</dd>
                 </div>
-              </li>
-            ))}
-          </ol>
-        </Reveal>
-      </section>
-
-      <section className="space-y-12 pb-24 sm:pb-32">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <SectionHead title="Your complete SEO toolkit">
-            17 integrated tools for metadata generation, analysis, and technical SEO workflows.
-          </SectionHead>
-          <Link href="/dashboard" className="group inline-flex shrink-0 items-center gap-1.5 py-2 text-sm font-semibold text-primary">
-            Open dashboard <ArrowRight className="size-4 transition-transform duration-300 ease-spring group-hover:translate-x-1" />
-          </Link>
-        </div>
-
-        <Reveal replay className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {TOOL_SLUGS.map((slug) => (
-            <Link key={slug} href={`/${slug}`} className="group flex flex-col rounded-3xl border bg-card p-3 outline-none transition-[border-color,translate] duration-300 ease-spring hover:-translate-y-1 hover:border-primary/50 focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-primary/20">
-              <span className="grid place-items-center rounded-2xl bg-muted/60 py-5"><ToolArt slug={slug} className="h-28" /></span>
-              <span className="px-3 pb-3 pt-4">
-                <span className="block font-bold transition-colors group-hover:text-primary">{TOOL_CONFIG[slug].title}</span>
-                <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">{TOOL_CONFIG[slug].description}</span>
-              </span>
-            </Link>
-          ))}
-          <Link href="#scan" className="group flex min-h-48 flex-col justify-between rounded-3xl bg-foreground p-6 text-background outline-none transition-[translate] duration-300 ease-spring hover:-translate-y-1 focus-visible:ring-4 focus-visible:ring-primary/40">
-            <span className="text-2xl font-bold leading-tight tracking-tight">Not sure which tool you need? Start with an audit.</span>
-            <span className="inline-flex items-center gap-1.5 font-semibold">
-              Audit a page <ArrowRight className="size-4 transition-transform duration-300 ease-spring group-hover:translate-x-1" />
-            </span>
-          </Link>
-        </Reveal>
-      </section>
-
-      <section className="grid gap-10 lg:grid-cols-[1fr_1.7fr] lg:gap-16">
-        <SectionHead title="Frequently asked questions" />
-        <Reveal className="divide-y border-y">
-          {FAQ.map(([question, answer]) => (
-            <details key={question} name="faq" className="faq group">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-lg py-5 text-base font-semibold outline-none transition-colors hover:text-primary focus-visible:ring-4 focus-visible:ring-primary/20 sm:text-lg [&::-webkit-details-marker]:hidden">
-                {question}
-                <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform duration-500 ease-spring group-open:rotate-180" />
-              </summary>
-              <p className="max-w-2xl pb-6 leading-relaxed text-muted-foreground">{answer}</p>
-            </details>
-          ))}
-        </Reveal>
-      </section>
+              ))}
+            </dl>
+          </div>
+        </section>
+      </main>
+      <SiteFooter closing />
     </>
   );
 }

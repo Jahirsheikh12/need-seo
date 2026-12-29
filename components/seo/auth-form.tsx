@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LoaderCircle } from "lucide-react";
+import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { signInWithEmail, signUpWithEmail } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,7 @@ export function AuthForm({ mode, nextPath }: { mode: AuthMode; nextPath: string 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,43 +50,45 @@ export function AuthForm({ mode, nextPath }: { mode: AuthMode; nextPath: string 
     }
   }
 
-  const field = "mt-1.5 h-12 rounded-xl bg-card";
   const longEnough = password.length >= 8;
 
   return (
-    <form onSubmit={onSubmit} className="m-rise mt-8 space-y-5" style={{ "--d": "80ms" } as React.CSSProperties}>
+    <form onSubmit={onSubmit} className="mt-8 space-y-6">
       {mode === "sign-up" ? (
-        <label className="block text-sm font-medium">
+        <label className="block text-[15px] font-medium">
           Name
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" autoComplete="name" required className={field} />
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" autoComplete="name" required className="mt-2" />
         </label>
       ) : null}
-      <label className="block text-sm font-medium">
+      <label className="block text-[15px] font-medium">
         Email
-        <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required className={field} />
+        <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required className="mt-2" />
       </label>
       <div>
-        <label className="block text-sm font-medium">
-          Password
-          <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete={mode === "sign-up" ? "new-password" : "current-password"} aria-describedby={mode === "sign-up" ? "password-rule" : undefined} required minLength={8} className={field} />
-        </label>
+        <label htmlFor="password" className="block text-[15px] font-medium">Password</label>
+        <div className="relative mt-2">
+          <Input id="password" type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete={mode === "sign-up" ? "new-password" : "current-password"} aria-describedby={mode === "sign-up" ? "password-rule" : undefined} required minLength={8} className="pr-13" />
+          <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Hide password" : "Show password"} className="absolute inset-y-0 right-0.5 grid w-11 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground">
+            {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+          </button>
+        </div>
         {mode === "sign-up" ? (
-          <p id="password-rule" className={cn("mt-2 flex items-center gap-1.5 text-sm transition-colors", longEnough ? "text-primary" : "text-muted-foreground")}>
+          <p id="password-rule" className={cn("mt-2 flex items-center gap-1.5 text-sm transition-colors", longEnough ? "text-good" : "text-muted-foreground")}>
             <svg viewBox="0 0 16 16" aria-hidden className="size-4 fill-none stroke-current" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              {longEnough ? <path d="M3 8.5l3.3 3.3L13 5" pathLength="1" className="m-draw" /> : <circle cx="8" cy="8" r="5" className="opacity-50" />}
+              {longEnough ? <path d="M3 8.5l3.3 3.3L13 5" pathLength="1" className="m-draw" /> : <circle cx="8" cy="8" r="5" />}
             </svg>
             At least 8 characters
           </p>
         ) : null}
       </div>
-      {error ? <p role="alert" className="m-rise rounded-xl bg-bad/10 px-4 py-3 text-sm font-medium text-bad">{error}</p> : null}
-      <Button type="submit" size="lg" className="h-12 w-full" disabled={pending}>
+      {error ? <p role="alert" className="rounded-lg bg-bad/8 px-4 py-3 font-medium text-bad">{error}</p> : null}
+      <Button type="submit" size="lg" className="w-full" disabled={pending}>
         {pending ? <LoaderCircle className="animate-spin" /> : null}
         {submitLabel}
       </Button>
-      <p className="text-sm text-muted-foreground">
+      <p>
         {secondaryAction.label}{" "}
-        <Link href={secondaryAction.href} className="font-semibold text-primary underline-offset-4 hover:underline">{secondaryAction.linkText}</Link>
+        <Link href={secondaryAction.href} className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">{secondaryAction.linkText}</Link>
       </p>
     </form>
   );

@@ -6,7 +6,7 @@ test("redirects unauthenticated users from dashboard to sign-in", async ({ page 
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
 });
 
-test("creates account and shows authenticated header controls", async ({ page }) => {
+test("creates account and shows signed-in controls", async ({ page }) => {
   const uniqueEmail = `e2e-${Date.now()}@example.com`;
   await page.goto("/sign-up?next=/dashboard");
 
@@ -15,7 +15,7 @@ test("creates account and shows authenticated header controls", async ({ page })
   await page.getByPlaceholder("••••••••").fill("password123");
   await page.getByRole("button", { name: "Create account" }).click();
 
-  await expect(page.getByRole("banner").getByText(uniqueEmail)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(uniqueEmail).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Settings" })).toBeVisible();
 });
