@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import type { AuditReport, ExportArtifact } from "@/lib/contracts";
 import { now } from "@/lib/core/time";
+import { files } from "@/lib/files";
 import { saveExport } from "@/lib/store";
-import { putObject } from "@/lib/storage/r2";
 
 export function reportToMarkdown(report: AuditReport): string {
   const lines: string[] = [];
@@ -103,48 +103,26 @@ async function reportToPdfBytes(report: AuditReport): Promise<Uint8Array> {
   return await pdfDoc.save();
 }
 
-export async function createReportExport(report: AuditReport, format: "md" | "json" | "pdf"): Promise<ExportArtifact> {
+export async function createReportExport(report: AuditReport, format: ExportArtifact["format"]): Promise<ExportArtifact> {
+  const body =
+    format === "json"
+      ? JSON.stringify(report, null, 2)
+      : format === "pdf"
+        ? await reportToPdfBytes(report)
+        : reportToMarkdown(report);
+
   const id = randomUUID();
-  let body: string;
-  let bodyForStorage: string | Uint8Array;
-  let contentType: string;
-
-  if (format === "json") {
-    body = JSON.stringify(report, null, 2);
-    bodyForStorage = body;
-    contentType = "application/json";
-  } else if (format === "pdf") {
-    const pdfBytes = await reportToPdfBytes(report);
-    body = Buffer.from(pdfBytes).toString("base64");
-    bodyForStorage = pdfBytes;
-    contentType = "application/pdf";
-  } else {
-    body = reportToMarkdown(report);
-    bodyForStorage = body;
-    contentType = "text/markdown";
-  }
-
   const artifact: ExportArtifact = {
     id,
     userId: report.userId,
     scanId: report.scanId,
     format,
-    body,
+    r2Key: `exports/${id}.${format}`,
     expiresAt: now() + 1000 * 60 * 60 * 24,
     createdAt: now(),
   };
 
-  const key = `exports/${report.userId}/${id}.${format}`;
-  try {
-    const uploaded = await putObject(key, bodyForStorage, contentType);
-    if (uploaded) {
-      artifact.r2Key = key;
-      delete artifact.body;
-    }
-  } catch {
-    // Keep fallback body in memory when R2 is unavailable.
-  }
-
+  await files().put(artifact.r2Key, body);
   await saveExport(artifact);
   return artifact;
 }

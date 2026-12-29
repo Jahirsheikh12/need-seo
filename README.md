@@ -9,7 +9,7 @@ Production-focused SEO platform scaffold built with Next.js App Router.
 - AI Suite API (AEO/GEO/PSEO + fallback model)
 - Better Auth sign-up/sign-in flows with session-aware navigation
 - Pricing and entitlement layer (mock checkout + Dodo webhook consumer)
-- Shareable reports and export links (R2-ready)
+- Shareable reports and report downloads
 - Utility tool workspace for all planned tool routes
 - Security headers and API rate limiting middleware
 - Postgres schema and migrations (`/drizzle`)
@@ -20,7 +20,7 @@ Production-focused SEO platform scaffold built with Next.js App Router.
 - Better Auth route wiring + UI flows (`/api/auth/[...all]`, `/sign-in`, `/sign-up`)
 - Postgres with Drizzle for app data and Better Auth (`/lib/store.ts`, `/lib/db`)
 - Dodo webhook handler (`/api/webhooks/dodo`)
-- Cloudflare R2 adapter (`lib/storage/r2.ts`)
+- Report files in a private Cloudflare R2 bucket (`lib/files.ts`), run on Cloudflare Workers through OpenNext
 - Vercel AI SDK integration with selectable OpenAI/OpenRouter providers (`lib/ai/engine.ts`)
 
 ## Local Development
@@ -43,6 +43,10 @@ bun run db:migrate    # applies migrations to DATABASE_URL
 # run the tests on a real Postgres; its database name must end in _test, and its data is wiped
 TEST_DATABASE_URL=postgresql://localhost/my_seo_test bun run test:contracts
 ```
+
+## Cloudflare
+
+`bun run preview` builds the app and runs it in Cloudflare's runtime on your machine. The build copies the values in your local `.env` files into its output, so deploy only from a checkout without them.
 
 ## E2E Tests
 
@@ -84,12 +88,6 @@ Copy `.env.example` values below into your local `.env.local`:
 - `DODO_AI_PRODUCT_ID=`
 - `BILLING_RECONCILE_TOKEN=`
 - `CRON_SECRET=`
-- `R2_ACCOUNT_ID=`
-- `R2_ACCESS_KEY_ID=`
-- `R2_SECRET_ACCESS_KEY=`
-- `R2_BUCKET=`
-- `R2_REGION=auto`
-- `R2_PUBLIC_BASE_URL=`
 - `OPS_ALERT_WEBHOOK_URL=`
 - `OPS_WINDOW_MINUTES=30`
 - `OPS_MIN_EVENTS_FOR_ALERT=20`
@@ -132,9 +130,7 @@ Internal endpoint:
 - AI Suite uses the Vercel AI SDK. Set `AI_PROVIDER=openai` for direct OpenAI usage or `AI_PROVIDER=openrouter` to use OpenRouter models, including free-tier models such as `google/gemma-3-4b-it:free`.
 - `/dashboard` and `/settings/*` require a valid Better Auth session.
 - All data, sign-ins included, is stored in the Postgres database at `DATABASE_URL`. Production requires it.
-- Report/share/export storage is in-memory by default and upgrades automatically to R2 when env vars are set.
-- R2 is only needed if you want durable exported report files and stable download/share links across deploys; core scanning does not require it.
-- If you only need direct downloads, on-demand exports are enough and R2 can stay unset.
+- Report downloads are stored in the private R2 bucket bound as `FILES` in `wrangler.jsonc`, and served by the app after it checks who owns them. `bun dev` uses a local copy of the bucket, so it needs no keys.
 - `OPS_ALERT_WEBHOOK_URL` is optional and is only used by `/api/internal/ops/alerts/cron` to post health alerts to Slack, Discord, PagerDuty, or another webhook receiver.
 
 ## Vercel Cron Setup

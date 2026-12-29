@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "my-seo",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  // global_fetch_strictly_public: audits can't reach Cloudflare's own private services
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // Report downloads. The bucket stays private: the app checks who owns a file before serving it.
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "my-seo-files" }],
+  "observability": { "enabled": true }
+}
