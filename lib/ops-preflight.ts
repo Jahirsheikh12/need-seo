@@ -1,3 +1,4 @@
+import { cloudflare } from "@/lib/cloudflare";
 import { env } from "@/lib/env";
 import { defaultAiModel, isSupportedAiProvider, normalizeAiProvider } from "@/lib/ai/provider";
 
@@ -28,6 +29,7 @@ export interface PreflightSnapshot {
 export interface PreflightConfig {
   appUrl?: string;
   databaseUrl?: string;
+  filesBucket?: boolean;
   resendApiKey?: string;
   emailFrom?: string;
   googleClientId?: string;
@@ -49,11 +51,6 @@ export interface PreflightConfig {
   dodoAiProductId?: string;
   billingReconcileToken?: string;
   cronSecret?: string;
-  r2AccountId?: string;
-  r2AccessKeyId?: string;
-  r2SecretAccessKey?: string;
-  r2Bucket?: string;
-  r2PublicBaseUrl?: string;
   betterAuthSecret?: string;
   opsAlertWebhookUrl?: string;
 }
@@ -295,34 +292,15 @@ export function evaluateOpsPreflight(
     );
   }
 
-  const r2Configured =
-    hasValue(config.r2AccountId) &&
-    hasValue(config.r2AccessKeyId) &&
-    hasValue(config.r2SecretAccessKey) &&
-    hasValue(config.r2Bucket);
-  if (r2Configured) {
-    add(makeCheck("r2_storage", "pass", false, "R2 export storage credentials are configured."));
-  } else {
-    add(
-      makeCheck(
-        "r2_storage",
-        "warn",
-        false,
-        "R2 storage credentials are incomplete.",
-        "Optional. Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, and R2_BUCKET only if you want durable export artifacts.",
-      ),
-    );
-  }
-
   add(
-    hasValue(config.r2PublicBaseUrl)
-      ? makeCheck("r2_public_base_url", "pass", false, "R2 public base URL is configured.")
+    config.filesBucket
+      ? makeCheck("r2_storage", "pass", false, "The private file bucket is connected.")
       : makeCheck(
-          "r2_public_base_url",
+          "r2_storage",
           "warn",
           false,
-          "R2 public base URL is not set.",
-          "Recommended for stable export link generation.",
+          "The FILES bucket isn't available here.",
+          "Expected when run from a terminal. On Cloudflare, report downloads fail without this binding.",
         ),
   );
 
@@ -377,6 +355,7 @@ export function evaluateCurrentOpsPreflight(target: PreflightTarget = "productio
     {
       appUrl: env.appUrl,
       databaseUrl: env.databaseUrl,
+      filesBucket: Boolean(cloudflare()?.env.FILES),
       resendApiKey: env.resendApiKey,
       emailFrom: env.emailFrom,
       googleClientId: env.googleClientId,
@@ -398,11 +377,6 @@ export function evaluateCurrentOpsPreflight(target: PreflightTarget = "productio
       dodoAiProductId: env.dodoAiProductId,
       billingReconcileToken: env.billingReconcileToken,
       cronSecret: env.cronSecret,
-      r2AccountId: env.r2AccountId,
-      r2AccessKeyId: env.r2AccessKeyId,
-      r2SecretAccessKey: env.r2SecretAccessKey,
-      r2Bucket: env.r2Bucket,
-      r2PublicBaseUrl: env.r2PublicBaseUrl,
       betterAuthSecret: process.env.BETTER_AUTH_SECRET,
       opsAlertWebhookUrl: env.opsAlertWebhookUrl,
     },

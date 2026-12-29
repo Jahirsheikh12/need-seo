@@ -5,7 +5,7 @@
 1. Copy `.env.production.example` to your production environment variable manager.
 2. Ensure `BILLING_MODE=live` and `DODO_PAYMENTS_ENVIRONMENT=live_mode`.
 3. Confirm `CRON_SECRET` and `BILLING_RECONCILE_TOKEN` are different values.
-4. Configure `R2_*` values only if you want durable export artifact storage. Otherwise exports can be generated on demand without R2.
+4. Create the private `my-seo-files` R2 bucket, with a lifecycle rule that deletes `exports/` files after 2 days (download links last 1 day).
 5. Set `NEXT_PUBLIC_APP_URL` to your HTTPS production domain.
 
 ## 2. Preflight Gates

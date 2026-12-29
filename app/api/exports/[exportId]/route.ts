@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { files } from "@/lib/files";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
 import { getExport } from "@/lib/store";
-import { getSignedDownloadUrl } from "@/lib/storage/r2";
+
+const CONTENT_TYPE = { json: "application/json", pdf: "application/pdf", md: "text/markdown; charset=utf-8" };
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ exportId: string }> }) {
   const { exportId } = await params;
@@ -26,36 +28,18 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return expired;
   }
 
-  if (artifact.r2Key) {
-    const signedUrl = await getSignedDownloadUrl(artifact.r2Key);
-    if (signedUrl) {
-      const redirect = NextResponse.redirect(signedUrl);
-      setAnonymousIdentityCookie(redirect, identity);
-      return redirect;
-    }
+  const file = await files().get(artifact.r2Key);
+  if (!file) {
+    const missing = NextResponse.json({ error: "This file is gone. Download the report again." }, { status: 410 });
+    setAnonymousIdentityCookie(missing, identity);
+    return missing;
   }
 
-  if (!artifact.body) {
-    const unavailable = NextResponse.json({ error: "Export body unavailable" }, { status: 500 });
-    setAnonymousIdentityCookie(unavailable, identity);
-    return unavailable;
-  }
-
-  const responseBody =
-    artifact.format === "pdf"
-      ? Uint8Array.from(Buffer.from(artifact.body, "base64"))
-      : artifact.body;
-
-  const response = new NextResponse(responseBody, {
-    status: 200,
+  const response = new NextResponse(file.body, {
     headers: {
-      "content-type":
-        artifact.format === "json"
-          ? "application/json"
-          : artifact.format === "pdf"
-            ? "application/pdf"
-            : "text/markdown",
+      "content-type": CONTENT_TYPE[artifact.format],
       "content-disposition": `attachment; filename=seo-report-${artifact.scanId}.${artifact.format}`,
+      "cache-control": "private, no-store",
     },
   });
   setAnonymousIdentityCookie(response, identity);

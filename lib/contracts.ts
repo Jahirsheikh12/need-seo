@@ -101,8 +101,7 @@ export interface ExportArtifact {
   userId: string;
   scanId: string;
   format: "md" | "json" | "pdf";
-  r2Key?: string;
-  body?: string;
+  r2Key: string;
   expiresAt: number;
   createdAt: number;
 }
