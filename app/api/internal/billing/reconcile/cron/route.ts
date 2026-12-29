@@ -4,7 +4,9 @@ import { liveBillingConfigErrors } from "@/lib/billing/live-config";
 import { env } from "@/lib/env";
 import { extractBearerOrHeaderToken } from "@/lib/internal-auth";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
+import { deleteExpired } from "@/lib/store";
 
+/** Every 6 hours: clears out expired records, then checks every plan against the billing provider. */
 export async function GET(request: NextRequest) {
   const rateGate = await enforceRouteRateLimit({
     request,
@@ -27,6 +29,8 @@ export async function GET(request: NextRequest) {
   if (!token || token !== secret) {
     return applyRateLimitHeaders(NextResponse.json({ error: "Unauthorized" }, { status: 401 }), rateGate.headers);
   }
+
+  await deleteExpired();
 
   if (env.billingMode === "live") {
     const configErrors = liveBillingConfigErrors({ requireWebhookKey: false });
