@@ -23,6 +23,9 @@ export default defineConfig({
     timeout: 120_000,
     env: {
       ...process.env,
+      // Tests must never touch a real deployment
+      CONVEX_URL: "",
+      NEXT_PUBLIC_CONVEX_URL: "",
       NEXT_PUBLIC_APP_URL: baseURL,
       BILLING_MODE: process.env.BILLING_MODE ?? "mock",
       CRON_SECRET: process.env.CRON_SECRET ?? "e2e-cron-secret",
