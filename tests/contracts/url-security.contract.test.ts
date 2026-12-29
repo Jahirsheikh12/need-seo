@@ -23,6 +23,13 @@ describe("url security contracts", () => {
     await expect(assertSafeFetchUrl("http://10.1.2.3/test")).rejects.toThrow("Private IPv4 addresses are blocked");
   });
 
+  it("blocks private addresses in every IPv6 form, and allows public ones", async () => {
+    for (const ip of ["::1", "::", "::ffff:127.0.0.1", "::ffff:10.0.0.1", "fd00::1", "fe90::1", "64:ff9b::a00:1", "2002:7f00:1::"]) {
+      await expect(assertSafeFetchUrl(`http://[${ip}]/`)).rejects.toThrow(/Blocked hostname|Private IPv6/);
+    }
+    await assertSafeFetchUrl("https://[2606:4700:4700::1111]/");
+  });
+
   it("follows safe redirects and forces manual redirect mode", async () => {
     const calls: Array<{ url: string; redirect: RequestRedirect | undefined }> = [];
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {

@@ -9,7 +9,6 @@ import {
   getOrCreateUser,
   getScan,
   getShareToken,
-  listReadyAsyncJobs,
   listScansByUser,
   saveAsyncJob,
   saveScan,
@@ -45,16 +44,12 @@ describe("store contracts", () => {
     expect((await listScansByUser("user-1")).map((scan) => scan.scanId)).toEqual(["scan-2", "scan-1"]);
   });
 
-  it("clears a job's old error when it runs again, and lists only jobs that are due", async () => {
+  it("clears a job's old error when it is saved without one", async () => {
     await getOrCreateUser("user-1");
     const job = createAsyncJob({ userId: "user-1", type: "SCAN", payload: { url: "https://example.com" } });
     await saveAsyncJob({ ...job, status: "RETRY", lastError: "boom", attempts: 1 });
-    await saveAsyncJob({ ...job, id: "later", nextRunAt: job.nextRunAt + 60_000 });
-    expect((await listReadyAsyncJobs(job.nextRunAt)).map((ready) => ready.id)).toEqual([job.id]);
-
     await saveAsyncJob({ ...job, status: "RUNNING", lastError: undefined });
     expect(await getAsyncJob(job.id)).toEqual({ ...job, status: "RUNNING" });
-    expect(await listReadyAsyncJobs(job.nextRunAt)).toEqual([]);
   });
 
   it("deletes a user's data with the user", async () => {

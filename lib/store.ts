@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, getTableColumns, inArray, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, lt, lte, or, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type {
   AISuiteResult,
@@ -175,13 +175,17 @@ export async function reserveUsage(userId: string, feature: UsageFeature): Promi
   return {
     ok: true,
     usage: toUsageState(user, periodKey, row),
-    refund: async () => {
-      await db
-        .update(usageCounters)
-        .set({ [key]: sql`greatest(${column} - 1, 0)` })
-        .where(and(eq(usageCounters.userId, userId), eq(usageCounters.periodKey, periodKey)));
-    },
+    refund: () => refundUsage(userId, feature, periodKey),
   };
+}
+
+export async function refundUsage(userId: string, feature: UsageFeature, periodKey: string): Promise<void> {
+  const db = await getDb();
+  const key = USAGE_COLUMN[feature];
+  await db
+    .update(usageCounters)
+    .set({ [key]: sql`greatest(${usageCounters[key]} - 1, 0)` })
+    .where(and(eq(usageCounters.userId, userId), eq(usageCounters.periodKey, periodKey)));
 }
 
 export async function saveScan(report: AuditReport): Promise<void> {
@@ -256,15 +260,41 @@ export async function listAsyncJobsByUser(userId: string): Promise<AsyncJobRecor
   return rows.map(defined);
 }
 
-export async function listReadyAsyncJobs(nowTs: number, limit = 20): Promise<AsyncJobRecord[]> {
+/** A job still running after this long belongs to a worker that died. */
+const JOB_TIMEOUT_MS = 15 * 60_000;
+
+/** Takes the next job that is due, or the given one, and marks it running. Two workers never get the same job. */
+export async function claimAsyncJob(jobId?: string): Promise<AsyncJobRecord | undefined> {
   const db = await getDb();
-  const rows = await db
-    .select()
+  const timestamp = now();
+  const next = db
+    .select({ id: asyncJobs.id })
     .from(asyncJobs)
-    .where(and(inArray(asyncJobs.status, ["QUEUED", "RETRY"]), lte(asyncJobs.nextRunAt, nowTs)))
+    .where(
+      and(
+        jobId ? eq(asyncJobs.id, jobId) : undefined,
+        or(
+          and(inArray(asyncJobs.status, ["QUEUED", "RETRY"]), lte(asyncJobs.nextRunAt, timestamp)),
+          and(eq(asyncJobs.status, "RUNNING"), lt(asyncJobs.updatedAt, timestamp - JOB_TIMEOUT_MS)),
+        ),
+      ),
+    )
     .orderBy(asc(asyncJobs.nextRunAt))
-    .limit(clamp(limit, 100));
-  return rows.map(defined);
+    .limit(1)
+    .for("update", { skipLocked: true });
+
+  const [row] = await db
+    .update(asyncJobs)
+    .set({
+      status: "RUNNING",
+      attempts: sql`${asyncJobs.attempts} + 1`,
+      startedAt: timestamp,
+      updatedAt: timestamp,
+      lastError: null,
+    })
+    .where(eq(asyncJobs.id, sql`(${next})`))
+    .returning();
+  return row && defined(row);
 }
 
 export async function listAsyncJobs(limit = 500): Promise<AsyncJobRecord[]> {

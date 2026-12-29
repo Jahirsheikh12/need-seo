@@ -52,7 +52,7 @@ export function evaluateOpsHealth(
   const queued = jobs.filter((job) => job.status === "QUEUED").length;
   const retry = jobs.filter((job) => job.status === "RETRY").length;
   const running = jobs.filter((job) => job.status === "RUNNING").length;
-  const failed = jobs.filter((job) => job.status === "FAILED").length;
+  const failed = jobs.filter((job) => job.status === "FAILED" && job.updatedAt >= periodStart).length;
   const completed = jobs.filter((job) => job.status === "COMPLETED").length;
 
   const triggers: string[] = [];

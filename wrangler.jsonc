@@ -1,12 +1,19 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "my-seo",
-  "main": ".open-next/worker.js",
+  "main": "worker.mjs",
   "compatibility_date": "2026-12-01",
   // global_fetch_strictly_public: audits can't reach Cloudflare's own private services
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   // Report downloads. The bucket stays private: the app checks who owns a file before serving it.
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "my-seo-files" }],
+  // Starts background jobs as soon as they are created
+  "queues": {
+    "producers": [{ "binding": "JOBS", "queue": "my-seo-jobs" }],
+    "consumers": [{ "queue": "my-seo-jobs", "max_batch_size": 1, "max_batch_timeout": 0, "max_retries": 3 }]
+  },
+  // worker.mjs maps each schedule to a route
+  "triggers": { "crons": ["*/5 * * * *", "*/10 * * * *", "0 */6 * * *"] },
   "observability": { "enabled": true }
 }

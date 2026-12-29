@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { createAsyncJob } from "@/lib/async-jobs";
+import { createAsyncJob, enqueueAsyncJob } from "@/lib/async-jobs";
 import { beginIdempotentRequest, commitIdempotentRequest } from "@/lib/idempotency";
 import { recordOpsEvent } from "@/lib/observability";
 import { PLAN_LIMITS } from "@/lib/plans";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { runAudit } from "@/lib/seo/engine";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
-import { getOrCreateUser, saveAsyncJob, saveCompareJob, saveScan } from "@/lib/store";
+import { getOrCreateUser, saveCompareJob, saveScan } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { urls?: string[]; async?: boolean };
@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
       type: "COMPARE",
       payload: { urls: targetUrls },
     });
-    await saveAsyncJob(job);
+    await enqueueAsyncJob(job);
     await recordOpsEvent({ route, event: "compare_queued", userId, metadata: { jobId: job.id, urls: targetUrls.length } });
 
     const payload = {

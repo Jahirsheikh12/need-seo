@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { createAsyncJob } from "@/lib/async-jobs";
+import { createAsyncJob, enqueueAsyncJob } from "@/lib/async-jobs";
 import { beginIdempotentRequest, commitIdempotentRequest } from "@/lib/idempotency";
 import { recordOpsEvent } from "@/lib/observability";
 import { PLAN_LIMITS } from "@/lib/plans";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { runAudit } from "@/lib/seo/engine";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
-import { getOrCreateUser, reserveUsage, saveAsyncJob, saveBulkJob, saveScan } from "@/lib/store";
+import { getOrCreateUser, getUsage, reserveUsage, saveBulkJob, saveScan } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { urls?: string[]; async?: boolean };
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
   const targetUrls = urls.slice(0, maxUrls);
 
   const reservation = await reserveUsage(userId, "bulk");
-  const { usage } = reservation;
+  let { usage } = reservation;
   if (!reservation.ok) {
     await recordOpsEvent({ route, event: "usage_denied", level: "warn", userId, metadata: { reason: reservation.reason } });
     const denied = NextResponse.json({ error: reservation.reason, usage }, { status: 429 });
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
       type: "BULK_SCAN",
       payload: { urls: targetUrls },
     });
-    await saveAsyncJob(job);
+    await enqueueAsyncJob(job);
 
     const payload = {
       async: true,
@@ -128,6 +128,11 @@ export async function POST(request: NextRequest) {
         partial: reports.filter((report) => report.status === "PARTIAL").length,
       },
     });
+    if (bulkStatus === "FAILED") {
+      // None of the pages could be audited, so it doesn't count
+      await reservation.refund();
+      usage = await getUsage(userId);
+    }
   } catch (error) {
     await reservation.refund();
     throw error;
