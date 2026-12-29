@@ -1,7 +1,7 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { type Db, getDb } from "@/lib/db";
-import { authAccount, authSession, authUser, authVerification } from "@/lib/db/schema";
+import { authAccount, authRateLimit, authSession, authUser, authVerification } from "@/lib/db/schema";
 import { sendEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { authSecret, readVisitorId, USER_COOKIE } from "@/lib/session";
@@ -17,8 +17,17 @@ export function createAuth(db: Db) {
     trustedOrigins: [env.appUrl],
     database: drizzleAdapter(db, {
       provider: "pg",
-      schema: { user: authUser, session: authSession, account: authAccount, verification: authVerification },
+      schema: {
+        user: authUser,
+        session: authSession,
+        account: authAccount,
+        verification: authVerification,
+        rateLimit: authRateLimit,
+      },
     }),
+    // On in production. Cloudflare sets this header itself, so callers can't fake their address.
+    rateLimit: { storage: "database" },
+    advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
     emailAndPassword: {
       enabled: true,
       // Only development without a Resend key lets people in with an unconfirmed address

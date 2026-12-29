@@ -15,6 +15,13 @@
       "when": 1798571609602,
       "tag": "0001_exports_in_r2",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798572673832,
+      "tag": "0002_rate_limits",
+      "breakpoints": true
     }
   ]
 }

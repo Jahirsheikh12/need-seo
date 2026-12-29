@@ -23,12 +23,16 @@ import { getDb } from "@/lib/db";
 import {
   aiResults,
   asyncJobs,
+  authRateLimit,
+  authSession,
+  authVerification,
   bulkJobs,
   compareJobs,
   exportArtifacts,
   idempotencyKeys,
   opsEvents,
   rateLimitEvents,
+  rateLimits,
   scans,
   shareTokens,
   subscriptions,
@@ -384,6 +388,51 @@ export async function getLatestSubscriptionByUser(userId: string): Promise<Subsc
 export async function listSubscriptions(): Promise<SubscriptionRecord[]> {
   const db = await getDb();
   return db.select().from(subscriptions);
+}
+
+/** Counts a request in one statement, so every copy of the app shares the same count. */
+export async function countRequest(
+  key: string,
+  policy: { limit: number; windowMs: number; cooldownMs: number },
+): Promise<{ count: number; resetAt: number }> {
+  const db = await getDb();
+  const timestamp = now();
+  const at = (value: number) => sql`${new Date(value).toISOString()}::timestamptz`;
+  const expired = sql`${rateLimits.resetAt} <= ${at(timestamp)}`;
+  const [row] = await db
+    .insert(rateLimits)
+    .values({ key, count: 1, resetAt: timestamp + policy.windowMs })
+    .onConflictDoUpdate({
+      target: rateLimits.key,
+      set: {
+        count: sql`case when ${expired} then 1 else ${rateLimits.count} + 1 end`,
+        // The request that goes over the limit starts the cooldown
+        resetAt: sql`case
+          when ${expired} then excluded.reset_at
+          when ${rateLimits.count} = ${policy.limit}::int then ${at(timestamp + policy.cooldownMs)}
+          else ${rateLimits.resetAt} end`,
+      },
+    })
+    .returning();
+  return row;
+}
+
+const LOG_DAYS = 30;
+
+/** Deletes records nobody can use any more. */
+export async function deleteExpired(): Promise<void> {
+  const db = await getDb();
+  const timestamp = now();
+  const logsBefore = timestamp - LOG_DAYS * 24 * 60 * 60_000;
+  await db.delete(rateLimits).where(lt(rateLimits.resetAt, timestamp));
+  await db.delete(idempotencyKeys).where(lt(idempotencyKeys.expiresAt, timestamp));
+  await db.delete(shareTokens).where(lt(shareTokens.expiresAt, timestamp));
+  await db.delete(exportArtifacts).where(lt(exportArtifacts.expiresAt, timestamp));
+  await db.delete(opsEvents).where(lt(opsEvents.createdAt, logsBefore));
+  await db.delete(rateLimitEvents).where(lt(rateLimitEvents.createdAt, logsBefore));
+  await db.delete(authRateLimit).where(lt(authRateLimit.lastRequest, timestamp - 24 * 60 * 60_000));
+  await db.delete(authSession).where(lt(authSession.expiresAt, new Date(timestamp)));
+  await db.delete(authVerification).where(lt(authVerification.expiresAt, new Date(timestamp)));
 }
 
 export async function saveRateLimitEvent(event: RateLimitAuditEvent): Promise<void> {

@@ -1,4 +1,4 @@
-import { boolean, customType, index, integer, json, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, boolean, customType, index, integer, json, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 import type {
   AiPreferenceProvider,
   AISuiteResult,
@@ -188,6 +188,13 @@ export const webhookEvents = pgTable("webhook_events", {
   createdAt: ms("created_at").notNull(),
 });
 
+/** Requests counted per route and caller until `resetAt`. */
+export const rateLimits = pgTable("rate_limits", {
+  key: text().primaryKey(),
+  count: integer().notNull(),
+  resetAt: ms("reset_at").notNull(),
+});
+
 export const rateLimitEvents = pgTable(
   "rate_limit_events",
   {
@@ -300,3 +307,10 @@ export const authVerification = pgTable(
   },
   (t) => [index("auth_verification_identifier_idx").on(t.identifier)],
 );
+
+export const authRateLimit = pgTable("auth_rate_limit", {
+  id: text().primaryKey(),
+  key: text().notNull().unique(),
+  count: integer().notNull(),
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});

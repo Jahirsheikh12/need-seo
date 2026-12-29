@@ -2,13 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { now } from "@/lib/core/time";
-import { saveRateLimitEvent } from "@/lib/store";
-
-type Bucket = {
-  count: number;
-  resetAt: number;
-  blockedUntil?: number;
-};
+import { countRequest, saveRateLimitEvent } from "@/lib/store";
 
 export type RateLimitPolicy = {
   limit: number;
@@ -19,19 +13,7 @@ export type RateLimitPolicy = {
 export type RateLimitGate = {
   ok: boolean;
   headers: Record<string, string>;
-  response?: NextResponse;
 };
-
-declare global {
-  var __routeRateLimitBuckets: Map<string, Bucket> | undefined;
-}
-
-function buckets(): Map<string, Bucket> {
-  if (!global.__routeRateLimitBuckets) {
-    global.__routeRateLimitBuckets = new Map<string, Bucket>();
-  }
-  return global.__routeRateLimitBuckets;
-}
 
 export function clientIpFromRequest(request: NextRequest): string {
   const fromCf = request.headers.get("cf-connecting-ip");
@@ -46,10 +28,6 @@ export function clientIpFromRequest(request: NextRequest): string {
   return "unknown";
 }
 
-function userAgentFromRequest(request: NextRequest): string | undefined {
-  return request.headers.get("user-agent") ?? undefined;
-}
-
 function buildKey(route: string, ip: string, userId?: string): string {
   return `${route}:${ip}:${userId ?? "anonymous"}`;
 }
@@ -62,53 +40,20 @@ export async function enforceRouteRateLimit(params: {
 }): Promise<RateLimitGate> {
   const { request, route, policy, userId } = params;
   const ip = clientIpFromRequest(request);
-  const userAgent = userAgentFromRequest(request);
   const key = buildKey(route, ip, userId);
-  const cache = buckets();
+  const { count, resetAt } = await countRequest(key, { ...policy, cooldownMs: policy.cooldownMs ?? policy.windowMs });
+
+  const headers: Record<string, string> = {
+    "X-RateLimit-Limit": String(policy.limit),
+    "X-RateLimit-Remaining": String(Math.max(policy.limit - count, 0)),
+    "X-RateLimit-Reset": String(Math.ceil(resetAt / 1000)),
+  };
+  if (count <= policy.limit) return { ok: true, headers };
+
   const timestamp = now();
-
-  let bucket = cache.get(key);
-  if (!bucket || bucket.resetAt <= timestamp) {
-    bucket = { count: 0, resetAt: timestamp + policy.windowMs };
-  }
-
-  if (bucket.blockedUntil && bucket.blockedUntil > timestamp) {
-    const retryAfter = Math.ceil((bucket.blockedUntil - timestamp) / 1000);
-    await saveRateLimitEvent({
-      id: randomUUID(),
-      route,
-      key,
-      reason: "cooldown_active",
-      blocked: true,
-      createdAt: timestamp,
-      retryAfterSeconds: retryAfter,
-      ip,
-      userId,
-      userAgent,
-    });
-
-    cache.set(key, bucket);
-    return {
-      ok: false,
-      headers: {
-        "Retry-After": String(retryAfter),
-        "X-RateLimit-Limit": String(policy.limit),
-        "X-RateLimit-Remaining": "0",
-        "X-RateLimit-Reset": String(Math.ceil(bucket.resetAt / 1000)),
-      },
-    };
-  }
-
-  bucket.count += 1;
-  const remaining = Math.max(policy.limit - bucket.count, 0);
-  cache.set(key, bucket);
-
-  if (bucket.count > policy.limit) {
-    const cooldownMs = policy.cooldownMs ?? policy.windowMs;
-    bucket.blockedUntil = timestamp + cooldownMs;
-    const retryAfter = Math.ceil(cooldownMs / 1000);
-    cache.set(key, bucket);
-
+  const retryAfterSeconds = Math.max(Math.ceil((resetAt - timestamp) / 1000), 1);
+  // Once per cooldown: logging every refused request would let a flood fill the database
+  if (count === policy.limit + 1) {
     await saveRateLimitEvent({
       id: randomUUID(),
       route,
@@ -116,31 +61,13 @@ export async function enforceRouteRateLimit(params: {
       reason: "limit_exceeded",
       blocked: true,
       createdAt: timestamp,
-      retryAfterSeconds: retryAfter,
+      retryAfterSeconds,
       ip,
       userId,
-      userAgent,
+      userAgent: request.headers.get("user-agent") ?? undefined,
     });
-
-    return {
-      ok: false,
-      headers: {
-        "Retry-After": String(retryAfter),
-        "X-RateLimit-Limit": String(policy.limit),
-        "X-RateLimit-Remaining": "0",
-        "X-RateLimit-Reset": String(Math.ceil(bucket.resetAt / 1000)),
-      },
-    };
   }
-
-  return {
-    ok: true,
-    headers: {
-      "X-RateLimit-Limit": String(policy.limit),
-      "X-RateLimit-Remaining": String(remaining),
-      "X-RateLimit-Reset": String(Math.ceil(bucket.resetAt / 1000)),
-    },
-  };
+  return { ok: false, headers: { ...headers, "Retry-After": String(retryAfterSeconds) } };
 }
 
 export function applyRateLimitHeaders(response: NextResponse, headers: Record<string, string>): NextResponse {
