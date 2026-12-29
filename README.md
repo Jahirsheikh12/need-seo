@@ -63,6 +63,10 @@ Copy `.env.example` values below into your local `.env.local`:
 - `NEXT_PUBLIC_APP_URL=http://localhost:3000`
 - `BETTER_AUTH_SECRET=change-me-in-production`
 - `DATABASE_URL=`
+- `RESEND_API_KEY=`
+- `EMAIL_FROM=`
+- `GOOGLE_CLIENT_ID=`
+- `GOOGLE_CLIENT_SECRET=`
 - `GOOGLE_PAGESPEED_API_KEY=`
 - `AI_PROVIDER=openai`
 - `AI_MODEL=`
@@ -115,7 +119,7 @@ Internal endpoint:
 - `/` scanner landing page
 - `/results/[scanId]`
 - `/dashboard`
-- `/sign-in`, `/sign-up`
+- `/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password`
 - `/pricing`, `/privacy`, `/terms`
 - `/settings/account`, `/settings/billing`
 - `/share/[token]`

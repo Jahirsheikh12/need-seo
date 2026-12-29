@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowRight, Check, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { PlanTier } from "@/lib/contracts";
@@ -11,6 +12,7 @@ export type Plan = { tier: PlanTier; name: string; price: string; description: s
 
 /** Without `currentPlan` (the home page) the paid plans link to the pricing page. */
 export function PricingGrid({ plans, currentPlan }: { plans: Plan[]; currentPlan?: PlanTier }) {
+  const router = useRouter();
   const [pending, setPending] = useState<PlanTier | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -23,6 +25,10 @@ export function PricingGrid({ plans, currentPlan }: { plans: Plan[]; currentPlan
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ tier }),
       });
+      if (response.status === 401) {
+        router.push("/sign-up?next=/pricing");
+        return;
+      }
       const payload = (await response.json().catch(() => ({}))) as { error?: string; checkoutUrl?: string };
       if (!response.ok) throw new Error(payload.error ?? "Checkout didn't open. Try again.");
       if (payload.checkoutUrl) window.location.assign(payload.checkoutUrl);

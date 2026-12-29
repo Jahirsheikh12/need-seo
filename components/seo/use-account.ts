@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
-import { authClient, signOutCurrentSession } from "@/lib/auth-client";
+import { authClient } from "@/lib/auth-client";
 
 /** The signed-in user, sign out, and sign-in links that return to the current page. */
 export function useAccount() {
@@ -17,7 +17,7 @@ export function useAccount() {
   async function signOut() {
     setSigningOut(true);
     try {
-      await signOutCurrentSession();
+      await authClient.signOut();
       router.refresh();
       router.push("/");
     } finally {

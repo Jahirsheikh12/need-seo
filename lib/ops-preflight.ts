@@ -28,6 +28,10 @@ export interface PreflightSnapshot {
 export interface PreflightConfig {
   appUrl?: string;
   databaseUrl?: string;
+  resendApiKey?: string;
+  emailFrom?: string;
+  googleClientId?: string;
+  googleClientSecret?: string;
   aiProvider?: string;
   aiModel?: string;
   openAiApiKey?: string;
@@ -118,6 +122,30 @@ export function evaluateOpsPreflight(
     hasValue(config.databaseUrl)
       ? makeCheck("database_url", "pass", true, "Postgres is configured.")
       : makeCheck("database_url", "fail", true, "DATABASE_URL is missing.", "Set the Postgres connection string."),
+  );
+
+  add(
+    hasValue(config.resendApiKey) && hasValue(config.emailFrom)
+      ? makeCheck("email", "pass", hardRequired, "Email sending is configured.")
+      : makeCheck(
+          "email",
+          hardRequired ? "fail" : "warn",
+          hardRequired,
+          "RESEND_API_KEY or EMAIL_FROM is missing.",
+          "New accounts can't confirm their email address without them.",
+        ),
+  );
+
+  add(
+    hasValue(config.googleClientId) && hasValue(config.googleClientSecret)
+      ? makeCheck("google_sign_in", "pass", false, "Google sign-in is configured.")
+      : makeCheck(
+          "google_sign_in",
+          "warn",
+          false,
+          "GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is missing.",
+          "The Google button stays hidden without them.",
+        ),
   );
 
   const aiProvider = normalizeAiProvider(config.aiProvider);
@@ -349,6 +377,10 @@ export function evaluateCurrentOpsPreflight(target: PreflightTarget = "productio
     {
       appUrl: env.appUrl,
       databaseUrl: env.databaseUrl,
+      resendApiKey: env.resendApiKey,
+      emailFrom: env.emailFrom,
+      googleClientId: env.googleClientId,
+      googleClientSecret: env.googleClientSecret,
       aiProvider: env.aiProvider,
       aiModel: env.aiModel,
       openAiApiKey: env.openAiApiKey,

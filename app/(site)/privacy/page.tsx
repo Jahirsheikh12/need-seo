@@ -17,9 +17,15 @@ export default function PrivacyPage() {
       </p>
       <h2>What we store</h2>
       <ul>
+        <li>Your name and email address. If you use Google sign-in, Google gives us these and your profile picture.</li>
         <li>URL scan requests and computed analysis outputs.</li>
         <li>Plan, quota, and billing state.</li>
         <li>Webhook audit logs for operational integrity.</li>
+      </ul>
+      <h2>Who helps us run it</h2>
+      <ul>
+        <li>Resend delivers account emails, such as password resets, to your address.</li>
+        <li>Google signs you in, only if you choose it.</li>
       </ul>
       <h2>What we do not store</h2>
       <ul>

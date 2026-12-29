@@ -105,6 +105,19 @@ export async function listUsers(): Promise<UserProfile[]> {
   return (await db.select().from(users)).map(toUserProfile);
 }
 
+/** Moves everything a visitor made into the account they signed in to. */
+export async function claimVisitorData(visitorId: string, userId: string): Promise<void> {
+  if (visitorId === userId) return;
+  await getOrCreateUser(userId);
+  const db = await getDb();
+  // The empty visitor row stays, so a job still running for the visitor can finish saving
+  await db.transaction(async (tx) => {
+    for (const table of [scans, aiResults, bulkJobs, compareJobs, asyncJobs, shareTokens, exportArtifacts]) {
+      await tx.update(table).set({ userId }).where(eq(table.userId, visitorId));
+    }
+  });
+}
+
 const USAGE_COLUMN = { scan: "scans", bulk: "bulkRuns", ai: "aiCredits" } as const;
 const PLAN_LIMIT_KEY = { scan: "scansPerMonth", bulk: "bulkRunsPerMonth", ai: "aiCreditsPerMonth" } as const;
 
@@ -178,20 +191,23 @@ export async function saveScan(report: AuditReport): Promise<void> {
     .values({ id: report.scanId, userId: report.userId, completedAt: report.completedAt, report });
 }
 
+// The row says who owns a report: the copy inside the report is from when it was made
+const ownedReport = { report: scans.report, userId: scans.userId };
+
 export async function getScan(scanId: string): Promise<AuditReport | undefined> {
   const db = await getDb();
-  const [row] = await db.select({ report: scans.report }).from(scans).where(eq(scans.id, scanId));
-  return row?.report;
+  const [row] = await db.select(ownedReport).from(scans).where(eq(scans.id, scanId));
+  return row && { ...row.report, userId: row.userId };
 }
 
 export async function listScansByUser(userId: string): Promise<AuditReport[]> {
   const db = await getDb();
   const rows = await db
-    .select({ report: scans.report })
+    .select(ownedReport)
     .from(scans)
     .where(eq(scans.userId, userId))
     .orderBy(desc(scans.completedAt));
-  return rows.map((row) => row.report);
+  return rows.map((row) => ({ ...row.report, userId: row.userId }));
 }
 
 export async function saveBulkJob(job: BulkJobRecord): Promise<void> {
