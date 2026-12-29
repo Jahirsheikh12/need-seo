@@ -1,6 +1,6 @@
-import { load } from "cheerio";
 import { randomUUID } from "node:crypto";
 import type { AuditReport, CheckCategory, CheckResult, Severity } from "@/lib/contracts";
+import { parseHtml, readText } from "@/lib/seo/parse-html";
 import { fetchPsiMetrics, type PsiSnapshot } from "@/lib/seo/psi";
 import { fetchWithSafeRedirects, normalizeUrl } from "@/lib/url";
 
@@ -67,6 +67,7 @@ export async function crawlUrl(inputUrl: string): Promise<CrawlArtifacts> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20_000);
   let response: Response;
+  let html: string;
   try {
     response = await fetchWithSafeRedirects(normalized, {
       method: "GET",
@@ -77,11 +78,11 @@ export async function crawlUrl(inputUrl: string): Promise<CrawlArtifacts> {
         Accept: "text/html,application/xhtml+xml",
       },
     });
+    html = await readText(response);
   } finally {
     clearTimeout(timeout);
   }
 
-  const html = await response.text();
   const end = Date.now();
   const base = new URL(normalized);
 
@@ -121,7 +122,7 @@ function median(values: number[]): number {
 
 function buildChecks(crawl: CrawlArtifacts): CheckResult[] {
   const checks: CheckResult[] = [];
-  const $ = load(crawl.html);
+  const $ = parseHtml(crawl.html);
   const pageText = $("body").text().replace(/\s+/g, " ").trim();
   const words = toWords(pageText);
 

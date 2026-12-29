@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from "bun:test";
+import { NextRequest } from "next/server";
+import { POST as scanRoute } from "../../app/api/scan/route";
 import { getDb } from "../../lib/db";
 import { usageCounters } from "../../lib/db/schema";
 import { getUsage, reserveUsage, updateUserPlan } from "../../lib/store";
@@ -35,6 +37,13 @@ describe("usage contracts", () => {
 
     if (first.ok) await first.refund();
     expect((await reserveUsage("user_refund", "bulk")).ok).toBe(true);
+  });
+
+  it("doesn't count an audit of a site that can't be reached", async () => {
+    const response = await scanRoute(
+      new NextRequest("http://localhost/api/scan", { method: "POST", body: JSON.stringify({ url: "http://127.0.0.1" }) }),
+    );
+    expect(await response.json()).toMatchObject({ status: "FAILED", usage: { scansUsedThisMonth: 0 } });
   });
 
   it("lifts the limit as soon as the plan changes", async () => {
