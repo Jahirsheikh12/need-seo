@@ -6,7 +6,7 @@ import { recordOpsEvent } from "@/lib/observability";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { runAudit } from "@/lib/seo/engine";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
-import { reserveUsage, saveAsyncJob, saveScan } from "@/lib/store";
+import { getUsage, reserveUsage, saveAsyncJob, saveScan } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { url?: string; async?: boolean };
@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
   }
 
   const reservation = await reserveUsage(userId, "scan");
-  const { usage } = reservation;
+  let { usage } = reservation;
   if (!reservation.ok) {
     await recordOpsEvent({ route, event: "usage_denied", level: "warn", userId, metadata: { reason: reservation.reason } });
     const denied = NextResponse.json({ error: reservation.reason, usage }, { status: 429 });
@@ -92,6 +92,11 @@ export async function POST(request: NextRequest) {
   try {
     report = await runAudit(rawUrl, userId);
     await saveScan(report);
+    if (report.status === "FAILED") {
+      // The site couldn't be audited, so it doesn't count
+      await reservation.refund();
+      usage = await getUsage(userId);
+    }
   } catch (error) {
     await reservation.refund();
     throw error;
