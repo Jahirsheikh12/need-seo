@@ -13,9 +13,7 @@ type AuthMode = "sign-in" | "sign-up";
 
 export function AuthForm({ mode, nextPath }: { mode: AuthMode; nextPath: string }) {
   const router = useRouter();
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [longEnough, setLongEnough] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,6 +29,11 @@ export function AuthForm({ mode, nextPath }: { mode: AuthMode; nextPath: string 
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Read from the inputs, not state: people type and browsers autofill before React is ready.
+    // The inputs have no `name`, so a submit without JavaScript can't put the password in the URL.
+    const form = event.currentTarget;
+    const valueOf = (id: string) => form.querySelector<HTMLInputElement>(`#${id}`)?.value ?? "";
+    const [name, email, password] = [valueOf("name"), valueOf("email"), valueOf("password")];
     setPending(true);
     setError(null);
     try {
@@ -50,24 +53,22 @@ export function AuthForm({ mode, nextPath }: { mode: AuthMode; nextPath: string 
     }
   }
 
-  const longEnough = password.length >= 8;
-
   return (
     <form onSubmit={onSubmit} className="mt-8 space-y-6">
       {mode === "sign-up" ? (
         <label className="block text-[15px] font-medium">
           Name
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" autoComplete="name" required className="mt-2" />
+          <Input id="name" placeholder="Full name" autoComplete="name" required className="mt-2" />
         </label>
       ) : null}
       <label className="block text-[15px] font-medium">
         Email
-        <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required className="mt-2" />
+        <Input id="email" type="email" placeholder="you@example.com" autoComplete="email" required className="mt-2" />
       </label>
       <div>
         <label htmlFor="password" className="block text-[15px] font-medium">Password</label>
         <div className="relative mt-2">
-          <Input id="password" type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete={mode === "sign-up" ? "new-password" : "current-password"} aria-describedby={mode === "sign-up" ? "password-rule" : undefined} required minLength={8} className="pr-13" />
+          <Input id="password" type={showPassword ? "text" : "password"} onChange={(e) => setLongEnough(e.target.value.length >= 8)} placeholder="••••••••" autoComplete={mode === "sign-up" ? "new-password" : "current-password"} aria-describedby={mode === "sign-up" ? "password-rule" : undefined} required minLength={8} className="pr-13" />
           <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Hide password" : "Show password"} className="absolute inset-y-0 right-0.5 grid w-11 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground">
             {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
           </button>

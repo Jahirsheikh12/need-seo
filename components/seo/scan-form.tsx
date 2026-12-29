@@ -10,7 +10,6 @@ import { cn } from "@/lib/utils";
 export function ScanForm({ defaultUrl = "", className, note }: { defaultUrl?: string; className?: string; note?: string }) {
   const router = useRouter();
   const id = useId();
-  const [url, setUrl] = useState(defaultUrl);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -22,9 +21,12 @@ export function ScanForm({ defaultUrl = "", className, note }: { defaultUrl?: st
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Read from the input, not state: people type before React is ready.
+    const input = event.currentTarget.querySelector("input");
+    const url = input?.value ?? "";
     if (!isWebAddress(url)) {
       setError("Enter a page address, such as yoursite.com/about.");
-      event.currentTarget.querySelector("input")?.focus();
+      input?.focus();
       return;
     }
     setPending(true);
@@ -58,8 +60,7 @@ export function ScanForm({ defaultUrl = "", className, note }: { defaultUrl?: st
           autoComplete="url"
           autoCapitalize="none"
           spellCheck={false}
-          value={url}
-          onChange={(event) => setUrl(event.target.value)}
+          defaultValue={defaultUrl}
           placeholder="yoursite.com/page"
           aria-invalid={error ? true : undefined}
           aria-describedby={`${id}-note`}
