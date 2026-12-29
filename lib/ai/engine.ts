@@ -1,4 +1,4 @@
-import { generateObject } from "ai";
+import { generateText, Output } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { z } from "zod";
@@ -81,11 +81,10 @@ export async function generateAiSuite(report: AuditReport, preferences?: UserAiP
             apiKey: providerConfig.apiKey,
           })(providerConfig.model);
 
-    const result = await generateObject({
+    const result = await generateText({
       model,
-      schema: aiSchema,
-      schemaName: "ai_suite_result",
-      system:
+      output: Output.object({ schema: aiSchema, name: "ai_suite_result" }),
+      instructions:
         "You are an SEO and AI search expert. Return valid structured output only. Score every field from 0 to 100 and keep recommendations concise and actionable.",
       prompt: JSON.stringify({
         normalizedUrl: report.normalizedUrl,
@@ -104,7 +103,7 @@ export async function generateAiSuite(report: AuditReport, preferences?: UserAiP
       }),
     });
     return {
-      ...result.object,
+      ...result.output,
       scanId: report.scanId,
       model: `${providerConfig.provider}:${providerConfig.model}`,
       generatedAt: Date.now(),
