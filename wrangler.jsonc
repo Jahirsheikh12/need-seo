@@ -15,5 +15,24 @@
   },
   // worker.mjs maps each schedule to a route
   "triggers": { "crons": ["*/5 * * * *", "*/10 * * * *", "0 */6 * * *"] },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // Everything above is for local use. Each deployed version has its own files, queue, database and keys.
+  "env": {
+    "staging": {
+      "vars": { "BILLING_MODE": "mock" },
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "my-seo-files-staging" }],
+      "queues": {
+        "producers": [{ "binding": "JOBS", "queue": "my-seo-jobs-staging" }],
+        "consumers": [{ "queue": "my-seo-jobs-staging", "max_batch_size": 1, "max_batch_timeout": 0, "max_retries": 3 }]
+      }
+    },
+    "production": {
+      "vars": { "BILLING_MODE": "live", "DODO_PAYMENTS_ENVIRONMENT": "live_mode" },
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "my-seo-files-production" }],
+      "queues": {
+        "producers": [{ "binding": "JOBS", "queue": "my-seo-jobs-production" }],
+        "consumers": [{ "queue": "my-seo-jobs-production", "max_batch_size": 1, "max_batch_timeout": 0, "max_retries": 3 }]
+      }
+    }
+  }
 }

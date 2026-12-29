@@ -37,7 +37,9 @@ jobs:
       - run: DATABASE_URL=$TEST_DATABASE_URL bun run db:migrate
       - run: bun run test:contracts
       # Runs `next build`, then checks the result fits in a Worker
-      - run: bunx opennextjs-cloudflare build && bunx wrangler deploy --dry-run
+      - run: bunx opennextjs-cloudflare build
+      - run: bunx wrangler deploy --dry-run --env staging
+      - run: bunx wrangler deploy --dry-run --env production
 
   e2e:
     runs-on: ubuntu-latest
@@ -56,3 +58,12 @@ jobs:
           name: playwright-report
           path: playwright-report
           retention-days: 7
+
+  # Off until the STAGING_READY repository variable is "true"
+  staging:
+    needs: [check, e2e]
+    if: github.event_name == 'push' && vars.STAGING_READY == 'true'
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: staging
+    secrets: inherit
