@@ -1,12 +1,22 @@
 # Production Launch Runbook
 
-## 1. Pre-deploy Configuration
+## 1. Set up a version (staging or production)
 
-1. Copy `.env.production.example` to your production environment variable manager.
-2. Ensure `BILLING_MODE=live` and `DODO_PAYMENTS_ENVIRONMENT=live_mode`.
-3. Confirm `CRON_SECRET` and `BILLING_RECONCILE_TOKEN` are different values.
-4. Create the private `my-seo-files` R2 bucket, with a lifecycle rule that deletes `exports/` files after 2 days (download links last 1 day).
-5. Set `NEXT_PUBLIC_APP_URL` to your HTTPS production domain.
+Each version has its own database, bucket, queue and keys. Replace `staging` with `production` for the live one.
+
+1. Create the Cloudflare resources. Download links last 1 day, so files go after 2:
+```bash
+bunx wrangler r2 bucket create my-seo-files-staging
+bunx wrangler r2 bucket lifecycle add my-seo-files-staging old-exports exports/ --expire-days 2
+bunx wrangler queues create my-seo-jobs-staging
+```
+2. Create a GitHub environment called `staging` with the variable `APP_URL` (the full https address).
+3. Add its secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and the app settings from `.env.example` that have a value. `NEXT_PUBLIC_APP_URL`, `BILLING_MODE` and `DODO_PAYMENTS_ENVIRONMENT` are set for you.
+4. Staging also needs `STAGING_PASSWORD`. Visitors sign in to the test version with the name `staging` and this password.
+5. `CRON_SECRET` and `BILLING_RECONCILE_TOKEN` must be different random values, and `BETTER_AUTH_SECRET` a random one of 32 or more characters. Never reuse staging's in production.
+6. Limit the `production` environment to the `main` branch, with yourself as required reviewer.
+
+Staging deploys after every merge to `main` that passes its checks, once the repository variable `STAGING_READY` is `true`. Production deploys only from the Deploy workflow's "Run workflow" button.
 
 ## 2. Preflight Gates
 
@@ -54,7 +64,7 @@ curl -X POST "$APP_URL/api/internal/billing/reconcile" \
 
 ## 4. Deploy and Verify
 
-1. Deploy to Cloudflare production.
+1. Run the Deploy workflow for `production`.
 2. Validate key routes:
   - `/`
   - `/pricing`

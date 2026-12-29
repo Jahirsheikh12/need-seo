@@ -16,8 +16,23 @@ async function call(path, env, ctx) {
   if (!response.ok) throw new Error(`${path} answered ${response.status}: ${body.slice(0, 500)}`);
 }
 
+/** The test version sits behind a password. These routes check their own keys or signatures. */
+function locked(request, env) {
+  if (!env.STAGING_PASSWORD) return false;
+  if (/^\/api\/(internal|webhooks)\//.test(new URL(request.url).pathname)) return false;
+  return request.headers.get("authorization") !== `Basic ${btoa(`staging:${env.STAGING_PASSWORD}`)}`;
+}
+
 const worker = {
-  fetch: app.fetch,
+  fetch(request, env, ctx) {
+    if (locked(request, env)) {
+      return new Response("This is a private test version.", {
+        status: 401,
+        headers: { "www-authenticate": 'Basic realm="Test version"', "x-robots-tag": "noindex" },
+      });
+    }
+    return app.fetch(request, env, ctx);
+  },
   scheduled: (event, env, ctx) => call(SCHEDULES[event.cron], env, ctx),
   // One message per batch, so an error retries only that job
   async queue(batch, env, ctx) {

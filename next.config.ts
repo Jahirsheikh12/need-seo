@@ -3,7 +3,11 @@ import type { NextConfig } from "next";
 
 const development = process.env.NODE_ENV === "development";
 
+// Keeps test versions out of search results
+const testAddress = process.env.NEXT_PUBLIC_APP_URL?.includes(".workers.dev");
+
 const securityHeaders = {
+  ...(testAddress ? { "X-Robots-Tag": "noindex" } : {}),
   "X-Frame-Options": "DENY",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
