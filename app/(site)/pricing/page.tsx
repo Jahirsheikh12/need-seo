@@ -18,7 +18,7 @@ export default async function PricingPage() {
     <div className="space-y-20">
       <header className="max-w-3xl">
         <h1 className="h1">SEO audit plans and prices</h1>
-        <p className="mt-5 text-lg">Start free with three audits a month. Pay when you need more pages or more AI search scores.</p>
+        <p className="mt-5 text-lg">Start free with three audits a month. Pay when you need bigger sites, weekly checks or more AI credits.</p>
       </header>
       <h2 className="sr-only">Plans</h2>
       <PricingGrid plans={PLANS} currentPlan={user?.plan ?? "FREE"} />

@@ -23,7 +23,7 @@ const AI_SCORES = [
 ];
 
 const FAQ = [
-  ["What does an audit check?", "33 things in six groups: title and description, content, technical setup, performance, accessibility and social sharing."],
+  ["What does an audit check?", "36 things in six groups: title and description, content, technical setup, performance, accessibility and social sharing."],
   ["How is the score worked out?", "A page starts at 100. Each failed check takes off a set number of points, and the report shows how many."],
   ["Which pages can I audit?", "Any page that opens without a login. Private and local network addresses are refused."],
   ["Does an audit change my site?", "No. It reads the page and looks for your robots.txt and sitemap.xml. It writes nothing."],
@@ -49,7 +49,7 @@ export default function Home() {
             <div className="hero-text text-center">
               <h1 className="h1 m-rise">SEO audits that tell you what to fix</h1>
               <p className="m-rise mx-auto mt-5 max-w-2xl text-lg" style={vars({ "--d": "80ms" })}>
-                Enter a page address. My SEO runs 33 checks, shows the points each problem costs and lists the fixes in order.
+                Enter a page address. My SEO runs 36 checks, shows the points each problem costs and lists the fixes in order.
               </p>
               <div className="m-rise mx-auto mt-5 max-w-xl" style={vars({ "--d": "160ms" })}>
                 <ScanForm note="3 audits a month are free. No account needed." />
@@ -106,8 +106,8 @@ export default function Home() {
         <section id="ai-search" className="screen">
           <div className="wrap grid items-start gap-12 lg:grid-cols-12 lg:gap-6">
             <div className="lg:col-span-5 lg:pr-10">
-              <h2 className="h2">AI search scores from the same audit</h2>
-              <p className="mt-5 text-lg">Your category scores and ten costliest problems go to a model from OpenAI or OpenRouter. It returns three scores out of 100 and a list of changes to make.</p>
+              <h2 className="h2">AI that reads your page and writes the fixes</h2>
+              <p className="mt-5 text-lg">Your page&apos;s text and its costliest problems go to a model from OpenAI or OpenRouter. It writes a title, description, answers and schema to paste in, and scores the page for AI search.</p>
               <Button asChild variant="outline" size="lg" className="mt-8 w-full sm:w-auto"><Link href="/ai-suite">Open AI search</Link></Button>
             </div>
             <div data-diagram className="grid items-center rounded-2xl bg-ground p-5 sm:p-8 lg:col-span-7 lg:min-h-150 lg:grid-cols-[1fr_auto_auto_auto_1fr]">

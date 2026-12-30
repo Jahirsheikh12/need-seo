@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Download, LoaderCircle, Share2, Sparkles } from "lucide-react";
+import { AuditButton } from "@/components/seo/audit-button";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
-const FORMATS = [["pdf", "PDF"], ["md", "Markdown"], ["json", "JSON"]] as const;
+const FORMATS = [["md", "Markdown"], ["json", "JSON"]] as const;
 
 async function post(path: string, body: unknown) {
   const response = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -15,7 +16,7 @@ async function post(path: string, body: unknown) {
   return payload;
 }
 
-export function ReportActions({ scanId }: { scanId: string }) {
+export function ReportActions({ scanId, url }: { scanId: string; url: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState<"share" | "export" | null>(null);
   const [shared, setShared] = useState<{ url: string; copied: boolean } | null>(null);
@@ -52,13 +53,15 @@ export function ReportActions({ scanId }: { scanId: string }) {
   return (
     <div>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => router.push(`/ai-suite?scanId=${scanId}`)}><Sparkles />Score for AI search</Button>
+        <Button onClick={() => router.push(`/ai-suite?scanId=${scanId}`)}><Sparkles />Write the fixes with AI</Button>
+        <AuditButton url={url} label="Check again" />
         <Button variant="outline" onClick={share} disabled={busy !== null}>{busy === "share" ? <LoaderCircle className="animate-spin" /> : <Share2 />}Share</Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" disabled={busy !== null}>{busy === "export" ? <LoaderCircle className="animate-spin" /> : <Download />}Download<ChevronDown /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-44">
+            <DropdownMenuItem asChild className="min-h-11 text-base"><a href={`/print/${scanId}`} target="_blank">PDF</a></DropdownMenuItem>
             {FORMATS.map(([format, label]) => <DropdownMenuItem key={format} className="min-h-11 text-base" onSelect={() => download(format)}>{label}</DropdownMenuItem>)}
           </DropdownMenuContent>
         </DropdownMenu>

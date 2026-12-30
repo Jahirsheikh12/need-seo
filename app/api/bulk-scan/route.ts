@@ -5,9 +5,9 @@ import { beginIdempotentRequest, commitIdempotentRequest } from "@/lib/idempoten
 import { recordOpsEvent } from "@/lib/observability";
 import { PLAN_LIMITS } from "@/lib/plans";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
-import { runAudit } from "@/lib/seo/engine";
+import { runBulk } from "@/lib/page-runs";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
-import { getOrCreateUser, getUsage, reserveUsage, saveBulkJob, saveScan } from "@/lib/store";
+import { getOrCreateUser, getUsage, reserveUsage } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { urls?: string[]; async?: boolean };
@@ -99,36 +99,10 @@ export async function POST(request: NextRequest) {
 
   await recordOpsEvent({ route, event: "bulk_scan_started", userId, metadata: { urls: targetUrls.length } });
   const jobId = randomUUID();
-  const settled = await Promise.allSettled(targetUrls.map((url) => runAudit(url, userId)));
-  const reports = settled
-    .filter((result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof runAudit>>> => result.status === "fulfilled")
-    .map((result) => result.value);
-  const failedUrls = settled
-    .map((result, index) => ({ result, url: targetUrls[index] }))
-    .filter((item) => item.result.status === "rejected")
-    .map((item) => item.url);
-
-  const bulkStatus = failedUrls.length === 0 ? "COMPLETED" : reports.length > 0 ? "PARTIAL" : "FAILED";
+  let result: Awaited<ReturnType<typeof runBulk>>;
   try {
-    for (const report of reports) {
-      await saveScan(report);
-    }
-    await saveBulkJob({
-      id: jobId,
-      userId,
-      urls: targetUrls,
-      scanIds: reports.map((report) => report.scanId),
-      status: bulkStatus,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      summary: {
-        total: targetUrls.length,
-        completed: reports.length,
-        failed: failedUrls.length,
-        partial: reports.filter((report) => report.status === "PARTIAL").length,
-      },
-    });
-    if (bulkStatus === "FAILED") {
+    result = await runBulk(jobId, userId, targetUrls);
+    if (result.status === "FAILED") {
       // None of the pages could be audited, so it doesn't count
       await reservation.refund();
       usage = await getUsage(userId);
@@ -138,19 +112,7 @@ export async function POST(request: NextRequest) {
     throw error;
   }
 
-  const payload = {
-    jobId,
-    status: bulkStatus,
-    failedUrls,
-    reports: reports.map((report) => ({
-      scanId: report.scanId,
-      url: report.normalizedUrl,
-      overallScore: report.overallScore,
-      status: report.status,
-      summary: report.summary,
-    })),
-    usage,
-  };
+  const payload = { ...result, usage };
 
   await commitIdempotentRequest({
     route,
@@ -167,7 +129,7 @@ export async function POST(request: NextRequest) {
     route,
     event: "bulk_scan_completed",
     userId,
-    metadata: { jobId, status: bulkStatus, total: targetUrls.length, failed: failedUrls.length },
+    metadata: { jobId, status: result.status, total: targetUrls.length, failed: result.failedUrls.length },
   });
 
   applyRateLimitHeaders(response, rateGate.headers);

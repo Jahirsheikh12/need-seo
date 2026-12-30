@@ -1,14 +1,18 @@
-import { bigint, boolean, customType, index, integer, json, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { bigint, boolean, customType, index, integer, json, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type {
+  AiAnswerCheck,
   AiPreferenceProvider,
   AISuiteResult,
   AsyncJobRecord,
   AuditReport,
+  Brand,
   BulkJobRecord,
   CompareJobRecord,
   ExportArtifact,
   OpsEvent,
   PlanTier,
+  SiteReport,
   SubscriptionRecord,
   WebhookAuditEvent,
 } from "@/lib/contracts";
@@ -30,6 +34,9 @@ export const users = pgTable("users", {
   plan: text().$type<PlanTier>().notNull().default("FREE"),
   aiProvider: text("ai_provider").$type<AiPreferenceProvider>().notNull().default("system"),
   aiModel: text("ai_model"),
+  brandName: text("brand_name"),
+  brandColor: text("brand_color"),
+  brandLogoType: text("brand_logo_type").$type<Brand["logoType"]>(),
   createdAt: ms("created_at").notNull(),
   updatedAt: ms("updated_at").notNull(),
 });
@@ -48,6 +55,7 @@ export const usageCounters = pgTable(
     scans: integer().notNull().default(0),
     bulkRuns: integer("bulk_runs").notNull().default(0),
     aiCredits: integer("ai_credits").notNull().default(0),
+    siteAudits: integer("site_audits").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.userId, t.periodKey] })],
 );
@@ -59,8 +67,11 @@ export const scans = pgTable(
     userId: ownerId(),
     completedAt: ms("completed_at").notNull(),
     report: json().$type<AuditReport>().notNull(),
+    // Copied out of the report for a page's history. No score means the page couldn't be opened.
+    url: text(),
+    score: integer(),
   },
-  (t) => [index("scans_user_idx").on(t.userId, t.completedAt)],
+  (t) => [index("scans_user_idx").on(t.userId, t.completedAt), index("scans_page_idx").on(t.userId, t.url, t.completedAt)],
 );
 
 const scanId = () =>
@@ -131,6 +142,35 @@ export const asyncJobs = pgTable(
     index("async_jobs_ready_idx").on(t.status, t.nextRunAt),
     index("async_jobs_updated_idx").on(t.updatedAt),
   ],
+);
+
+export const projects = pgTable(
+  "projects",
+  {
+    id: text().primaryKey(),
+    userId: ownerId(),
+    url: text().notNull(),
+    weekly: boolean().notNull(),
+    nextCheckAt: ms("next_check_at").notNull(),
+    /** The latest audit job, to show whether one is running. */
+    jobId: text("job_id"),
+    aiAnswers: json("ai_answers").$type<AiAnswerCheck>(),
+    createdAt: ms("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("projects_user_url_idx").on(t.userId, t.url), index("projects_due_idx").on(t.nextCheckAt).where(sql`${t.weekly}`)],
+);
+
+export const siteAudits = pgTable(
+  "site_audits",
+  {
+    /** The id of the job that made it, so a job that runs twice saves once. */
+    id: text().primaryKey(),
+    projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    score: integer().notNull(),
+    completedAt: ms("completed_at").notNull(),
+    report: json().$type<SiteReport>().notNull(),
+  },
+  (t) => [index("site_audits_project_idx").on(t.projectId, t.completedAt)],
 );
 
 export const shareTokens = pgTable(

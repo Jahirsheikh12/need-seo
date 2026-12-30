@@ -42,7 +42,7 @@
   --ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-:root {
+:root, .light {
   --background: #ffffff;
   --foreground: #111111;
   --card: #ffffff;
@@ -225,6 +225,8 @@
     scroll-behavior: auto !important;
   }
 }
+
+@page { margin: 14mm; }
 
 /* Long-form text (privacy, terms) */
 .prose { line-height: 1.75; color: var(--muted-foreground); }

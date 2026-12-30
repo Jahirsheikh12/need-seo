@@ -57,6 +57,14 @@ export function createAuth(db: Db) {
           text: `Confirm your email address to finish signing in:\n${url}\n\nThe link works for one hour. If you didn't create an account, ignore this email.`,
         }),
     },
+    account: {
+      // They can open a person's Search Console
+      encryptOAuthTokens: true,
+      // A later sign-in must not replace the Search Console permission
+      updateAccountOnSignIn: false,
+      // Many people keep Search Console under another Google address. They have to be signed in here to add it.
+      accountLinking: { allowDifferentEmails: true },
+    },
     socialProviders: googleSignIn
       ? { google: { clientId: env.googleClientId!, clientSecret: env.googleClientSecret!, prompt: "select_account" } }
       : {},

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CircleUser, CreditCard, House, LayoutGrid, LogOut, Plus, Settings, Sparkles, type LucideIcon } from "lucide-react";
+import { CircleUser, CreditCard, FolderKanban, House, LayoutGrid, LogOut, Plus, Settings, type LucideIcon } from "lucide-react";
 import { Logo } from "@/components/seo/logo";
 import { NewAudit } from "@/components/seo/new-audit";
 import { ThemeToggle } from "@/components/seo/theme-toggle";
@@ -37,7 +37,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
   const { user, pending, signOut, signingOut, signInHref, signUpHref } = useAccount();
   const inSettings = pathname.startsWith("/settings");
-  const onTool = TOOL_GROUPS.some(({ tools }) => tools.some(({ slug }) => slug !== "ai-suite" && pathname === `/${slug}`));
+  const onTool = TOOL_GROUPS.some(({ tools }) => tools.some(({ slug }) => pathname === `/${slug}`));
 
   return (
     <div className="lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
@@ -61,6 +61,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
         <nav aria-label="App" className="min-h-0 flex-1 overflow-y-auto px-3 pb-6 [scrollbar-width:thin]">
           <SideLink href="/dashboard" icon={House} label="Dashboard" active={pathname === "/dashboard"} />
+          <SideLink href="/projects" icon={FolderKanban} label="Projects" active={pathname.startsWith("/projects")} />
           <SideLink href="/tools" icon={LayoutGrid} label="All tools" active={pathname === "/tools"} />
           {TOOL_GROUPS.map(({ title, tools }) => (
             <div key={title} className="mt-5">
@@ -105,7 +106,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Audit
             </button>
           </NewAudit>
-          <Tab href="/ai-suite" icon={Sparkles} label="AI search" active={pathname === "/ai-suite"} />
+          <Tab href="/projects" icon={FolderKanban} label="Projects" active={pathname.startsWith("/projects")} />
           {user ? (
             <Tab href="/settings/account" icon={CircleUser} label="Account" active={inSettings} />
           ) : (

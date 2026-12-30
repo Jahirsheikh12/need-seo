@@ -14,7 +14,7 @@ export default async function AiSettingsPage() {
 
   return (
     <section>
-      <h2 className="text-2xl">Model for AI search scores</h2>
+      <h2 className="text-2xl">Model for AI fixes and search scores</h2>
       <p className="mt-2 mb-7 text-muted-foreground">Keep the default, or choose the provider and model that score your pages.</p>
       <AiPreferencesForm initialPreferences={user.aiPreferences} effectiveProvider={effective.provider} effectiveModel={effective.model} />
     </section>

@@ -7,7 +7,7 @@ import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRat
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
 import { getDodoClient } from "@/lib/billing/dodo-client";
 import { liveBillingConfigErrors } from "@/lib/billing/live-config";
-import { getOrCreateUser, updateUserPlan } from "@/lib/store";
+import { getOrCreateUser, updateUserPlan, upsertSubscription } from "@/lib/store";
 
 const VALID_TIERS: PlanTier[] = ["PRO", "AI"];
 
@@ -72,6 +72,19 @@ export async function POST(request: NextRequest) {
   }
 
   if (env.billingMode === "mock") {
+    // Plans follow subscriptions, so without one the next page load would undo the upgrade
+    const timestamp = Date.now();
+    await upsertSubscription({
+      userId,
+      provider: "dodo",
+      customerId: `mock_${userId}`,
+      subscriptionId: `mock_${userId}`,
+      status: "active",
+      plan: body.tier,
+      currentPeriodStart: timestamp,
+      currentPeriodEnd: timestamp + 30 * 24 * 60 * 60_000,
+      updatedAt: timestamp,
+    });
     await updateUserPlan(userId, body.tier);
     const responseBody = {
       ok: true,

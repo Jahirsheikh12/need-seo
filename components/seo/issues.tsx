@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 /** Checks one of the tools can fix, by check key. */
 const FIXED_BY: Record<string, ToolSlug> = {
   title_exists: "meta-tags", title_length: "serp", meta_description_exists: "meta-tags", meta_description_length: "serp",
-  canonical_exists: "meta-tags", canonical_absolute: "meta-tags", meta_robots: "meta-tags", viewport: "meta-tags",
+  canonical_exists: "meta-tags", canonical_absolute: "meta-tags", canonical_target: "meta-tags", indexable: "meta-tags", crawlable: "robots-txt", ai_crawlers: "robots-txt", viewport: "meta-tags",
   open_graph_title: "open-graph", open_graph_description: "open-graph", open_graph_image: "open-graph", twitter_card: "open-graph",
   schema_jsonld: "schema", robots_txt: "robots-txt", sitemap_xml: "sitemap-generator",
   word_count: "word-counter", vitals_lcp: "vitals", vitals_cls: "vitals", vitals_inp: "vitals", vitals_fcp: "vitals", vitals_ttfb: "vitals",

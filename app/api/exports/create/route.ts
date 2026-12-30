@@ -6,9 +6,13 @@ import { createReportExport } from "@/lib/exporter";
 import { getScan, getOrCreateUser } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as { scanId?: string; format?: "md" | "json" | "pdf" };
+  const body = (await request.json().catch(() => ({}))) as { scanId?: string; format?: "md" | "json" };
   if (!body.scanId) {
     return NextResponse.json({ error: "scanId is required" }, { status: 400 });
+  }
+
+  if (body.format && body.format !== "md" && body.format !== "json") {
+    return NextResponse.json({ error: "Format must be md or json." }, { status: 400 });
   }
 
   const identity = await resolveRequestIdentity(request);

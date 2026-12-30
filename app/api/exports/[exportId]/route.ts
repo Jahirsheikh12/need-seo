@@ -3,7 +3,7 @@ import { files } from "@/lib/files";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
 import { getExport } from "@/lib/store";
 
-const CONTENT_TYPE = { json: "application/json", pdf: "application/pdf", md: "text/markdown; charset=utf-8" };
+const CONTENT_TYPE = { json: "application/json", md: "text/markdown; charset=utf-8" };
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ exportId: string }> }) {
   const { exportId } = await params;

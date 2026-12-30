@@ -1,19 +1,26 @@
 import { randomUUID } from "node:crypto";
+import type { CheerioAPI } from "cheerio";
 import type { AuditReport, CheckCategory, CheckResult, Severity } from "@/lib/contracts";
+import { env } from "@/lib/env";
 import { parseHtml, readText } from "@/lib/seo/parse-html";
 import { fetchPsiMetrics, type PsiSnapshot } from "@/lib/seo/psi";
-import { fetchWithSafeRedirects, normalizeUrl } from "@/lib/url";
+import { AI_CRAWLERS, robotsRules, sitemapsIn } from "@/lib/seo/robots";
+import { normalizeUrl, safeFetch } from "@/lib/url";
 
-export type CrawlArtifacts = {
+/** What a page's site says about crawling. Fetched once per site. */
+export type SiteFiles = { robotsTxt?: string; sitemapUrl?: string };
+
+export type FetchedPage = {
   html: string;
+  /** The address that answered, after redirects. */
+  url: string;
   statusCode: number;
   contentType: string;
+  robotsHeader: string;
   responseMs: number;
-  normalizedUrl: string;
-  robotsReachable: boolean;
-  sitemapReachable: boolean;
-  psi?: PsiSnapshot;
 };
+
+export type CrawlArtifacts = FetchedPage & { site: SiteFiles; psi?: PsiSnapshot };
 
 function severityFromPenalty(penalty: number): Severity {
   if (penalty >= 8) return "CRITICAL";
@@ -42,75 +49,122 @@ function check(
   };
 }
 
-async function headReachable(url: string): Promise<boolean> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 6_000);
-  try {
-    const response = await fetchWithSafeRedirects(url, {
-      method: "HEAD",
-      headers: { "User-Agent": "my-seo-platform/1.0" },
-      cache: "no-store",
-      signal: controller.signal,
-    });
-    return response.ok;
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
+const headers = { "User-Agent": `Mozilla/5.0 (compatible; MySeoAudit/1.0; +${env.appUrl})` };
 
-export async function crawlUrl(inputUrl: string): Promise<CrawlArtifacts> {
-  const normalized = normalizeUrl(inputUrl);
-
+/** Fetches a page. `statusCode` can be an error: callers decide what that means. */
+export async function fetchPage(url: string, timeoutMs = 20_000): Promise<FetchedPage> {
   const start = Date.now();
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20_000);
-  let response: Response;
-  let html: string;
-  try {
-    response = await fetchWithSafeRedirects(normalized, {
-      method: "GET",
-      cache: "no-store",
-      signal: controller.signal,
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; MySeoAudit/1.0; +https://example.com/bot)",
-        Accept: "text/html,application/xhtml+xml",
-      },
-    });
-    html = await readText(response);
-  } finally {
-    clearTimeout(timeout);
-  }
-
-  const end = Date.now();
-  const base = new URL(normalized);
-
-  const [robotsReachable, sitemapReachable, psi] = await Promise.all([
-    headReachable(`${base.origin}/robots.txt`),
-    headReachable(`${base.origin}/sitemap.xml`),
-    fetchPsiMetrics(normalized),
-  ]);
-
+  const { response, url: finalUrl } = await safeFetch(url, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: { ...headers, Accept: "text/html,application/xhtml+xml" },
+  });
+  const contentType = response.headers.get("content-type") ?? "";
+  const readable = response.ok && isHtml(contentType);
+  if (!readable) await response.body?.cancel().catch(() => {});
   return {
-    html,
+    html: readable ? await readText(response) : "",
+    url: finalUrl,
     statusCode: response.status,
-    contentType: response.headers.get("content-type") ?? "",
-    responseMs: end - start,
-    normalizedUrl: normalized,
-    robotsReachable,
-    sitemapReachable,
-    psi,
+    contentType,
+    robotsHeader: response.headers.get("x-robots-tag") ?? "",
+    responseMs: Date.now() - start,
   };
 }
 
-function toWords(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .split(/\s+/)
-    .filter(Boolean);
+const isHtml = (contentType: string) => !contentType || /html/i.test(contentType);
+
+/** Why a page can't be audited, or undefined when it can. An error page's own tags say nothing about the real page. */
+export function unreadable({ statusCode, contentType }: Pick<FetchedPage, "statusCode" | "contentType">): string | undefined {
+  if (statusCode === 404 || statusCode === 410) return `There is no page at this address (status ${statusCode}).`;
+  if (statusCode === 401 || statusCode === 403 || statusCode === 429) return `The site refused our visit (status ${statusCode}). It may block automated visitors.`;
+  if (statusCode < 200 || statusCode >= 300) return `The site answered with an error (status ${statusCode}).`;
+  if (!isHtml(contentType)) return `This address isn't a web page. It is ${contentType.split(";")[0]}.`;
 }
+
+/** Text of a small public file, or undefined when it isn't there. */
+export async function fetchText(url: string): Promise<string | undefined> {
+  try {
+    const { response } = await safeFetch(url, { cache: "no-store", signal: AbortSignal.timeout(8_000), headers });
+    if (response.ok) return await readText(response);
+    await response.body?.cancel();
+  } catch {
+    // Missing and unreachable mean the same here
+  }
+}
+
+export async function fetchSiteFiles(origin: string): Promise<SiteFiles> {
+  const [robots, sitemap] = await Promise.all([fetchText(`${origin}/robots.txt`), fetchText(`${origin}/sitemap.xml`)]);
+  // Some sites answer every address with their home page
+  const robotsTxt = robots !== undefined && !/^\s*</.test(robots) ? robots : undefined;
+  const isSitemap = sitemap !== undefined && /<(urlset|sitemapindex)[\s>]/i.test(sitemap.slice(0, 5_000));
+  return { robotsTxt, sitemapUrl: sitemapsIn(robotsTxt ?? "")[0] ?? (isSitemap ? `${origin}/sitemap.xml` : undefined) };
+}
+
+export async function crawlUrl(inputUrl: string): Promise<CrawlArtifacts> {
+  const requested = normalizeUrl(inputUrl);
+  const page = await fetchPage(requested);
+  const problem = unreadable(page);
+  if (problem) throw new Error(problem);
+  const [site, psi] = await Promise.all([fetchSiteFiles(new URL(page.url).origin), fetchPsiMetrics(page.url)]);
+  return { ...page, site, psi };
+}
+
+/** Words in any language, including those written without spaces. */
+export function countWords(text: string): number {
+  let count = 0;
+  for (const { isWordLike } of new Intl.Segmenter(undefined, { granularity: "word" }).segment(text)) if (isWordLike) count += 1;
+  return count;
+}
+
+export const pageText = ($: CheerioAPI) => {
+  const body = $("body").clone();
+  body.find("script, style, noscript, template").remove();
+  return body.text().replace(/\s+/g, " ").trim();
+};
+
+const host = (url: string) => new URL(url).hostname.replace(/^www\./, "");
+/** Ignores what usually doesn't change the page: protocol, www, query and the last slash. */
+const samePage = (a: string, b: string) => host(a) === host(b) && new URL(a).pathname.replace(/\/$/, "") === new URL(b).pathname.replace(/\/$/, "");
+
+/** The facts about a page that checks and site audits share. */
+export function pageFacts($: CheerioAPI, page: FetchedPage) {
+  const base = resolve($("base[href]").attr("href") ?? "", page.url) ?? page.url;
+  const links = $("a[href]").toArray()
+    .map((node) => $(node).attr("href")!.trim())
+    .map((href) => (href.startsWith("#") ? undefined : resolve(href, base)))
+    .filter((url): url is string => Boolean(url));
+  const directives = [...$('meta[name="robots" i], meta[name="googlebot" i]').toArray().map((node) => $(node).attr("content") ?? ""), page.robotsHeader]
+    .join(",").toLowerCase()
+    .replace(/max-[a-z-]+ ?: ?[a-z0-9-]+/g, ""); // "max-image-preview:none" doesn't hide the page
+  const canonical = $('link[rel="canonical"]').attr("href")?.trim() ?? "";
+  return {
+    title: $("head title").first().text().trim() || $("title").first().text().trim(),
+    description: $('meta[name="description" i]').attr("content")?.trim() ?? "",
+    noindex: /(^|[\s,:])(noindex|none)\b/.test(directives),
+    canonical,
+    canonicalUrl: canonical ? resolve(canonical, base) : undefined,
+    internalLinks: links.filter((url) => host(url) === host(page.url)),
+    externalLinks: links.filter((url) => host(url) !== host(page.url)),
+  };
+}
+
+/** An http address without its #fragment, or undefined for mail links, scripts and broken addresses. */
+export function resolve(href: string, base: string): string | undefined {
+  try {
+    const url = new URL(href, base);
+    url.hash = "";
+    return /^https?:$/.test(url.protocol) ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A few examples to show, with the number left out. */
+const some = (items: string[], max = 10) => {
+  const unique = [...new Set(items)];
+  return unique.length > max ? [...unique.slice(0, max), `and ${unique.length - max} more`] : unique;
+};
 
 function median(values: number[]): number {
   if (!values.length) return 0;
@@ -120,46 +174,42 @@ function median(values: number[]): number {
   return sorted[middle];
 }
 
-function buildChecks(crawl: CrawlArtifacts): CheckResult[] {
-  const checks: CheckResult[] = [];
-  const $ = parseHtml(crawl.html);
-  const pageText = $("body").text().replace(/\s+/g, " ").trim();
-  const words = toWords(pageText);
+const VITALS = [
+  ["lcp", "LCP performance", "s", 2.5, 4, 3, 7],
+  ["cls", "CLS stability", "", 0.1, 0.25, 3, 6],
+  ["inp", "INP responsiveness", "s", 0.2, 0.5, 2, 5],
+  ["fcp", "FCP speed", "s", 1.8, 3, 2, 4],
+  ["ttfb", "TTFB speed", "s", 0.8, 1.8, 2, 4],
+] as const;
 
-  const title = $("title").first().text().trim();
-  const metaDescription = $('meta[name="description"]').attr("content")?.trim() ?? "";
+export function buildChecks(crawl: CrawlArtifacts, $ = parseHtml(crawl.html)): CheckResult[] {
+  const checks: CheckResult[] = [];
+  const words = countWords(pageText($));
+  const { title, description: metaDescription, noindex, canonical, canonicalUrl, internalLinks, externalLinks } = pageFacts($, crawl);
+  const path = new URL(crawl.url).pathname + new URL(crawl.url).search;
+  const mayRead = robotsRules(crawl.site.robotsTxt ?? "");
+  const blockedAi = AI_CRAWLERS.filter(([agent]) => !mayRead(agent, path));
   const h1s = $("h1");
   const headings = $("h1, h2, h3, h4, h5, h6");
-  const canonical = $('link[rel="canonical"]').attr("href")?.trim() ?? "";
-  const robotsTag = $('meta[name="robots"]').attr("content")?.trim() ?? "";
   const ogTitle = $('meta[property="og:title"]').attr("content")?.trim() ?? "";
   const ogDescription = $('meta[property="og:description"]').attr("content")?.trim() ?? "";
   const ogImage = $('meta[property="og:image"]').attr("content")?.trim() ?? "";
   const twitterCard = $('meta[name="twitter:card"]').attr("content")?.trim() ?? "";
   const viewport = $('meta[name="viewport"]').attr("content")?.trim() ?? "";
   const lang = $("html").attr("lang")?.trim() ?? "";
-  const charset = $('meta[charset]').attr("charset")?.trim() ?? "";
+  const charset = $("meta[charset]").attr("charset")?.trim()
+    || /charset=["']?([\w-]+)/i.exec(`${crawl.contentType} ${$('meta[http-equiv="content-type" i]').attr("content") ?? ""}`)?.[1] || "";
   const favicon = $('link[rel*="icon"]').attr("href")?.trim() ?? "";
   const scriptsLdJson = $('script[type="application/ld+json"]');
   const images = $("img");
-  const links = $("a[href]");
-  const internalLinks = links
-    .toArray()
-    .map((n) => $(n).attr("href") ?? "")
-    .filter((href) => href.startsWith("/") || href.startsWith(crawl.normalizedUrl));
-  const externalLinks = links
-    .toArray()
-    .map((n) => $(n).attr("href") ?? "")
-    .filter((href) => href.startsWith("http") && !href.includes(new URL(crawl.normalizedUrl).hostname));
+  const source = (node: (typeof images)[number]) => ($(node).attr("src") ?? $(node).attr("data-src") ?? "An image with no address").slice(0, 200);
+  // alt="" marks a decorative picture on purpose; only a missing attribute is a mistake
+  const withoutAlt = images.toArray().filter((node) => $(node).attr("alt") === undefined);
+  // The first pictures are usually on screen already, where lazy loading slows the page down
+  const eager = images.toArray().slice(3).filter((node) => $(node).attr("loading")?.toLowerCase() !== "lazy");
 
-  const imageAltMissing = images.toArray().filter((n) => !$(n).attr("alt")?.trim()).length;
-  const lazyMissing = images.toArray().filter((n) => $(n).attr("loading") !== "lazy").length;
-
-  const headingLevels = headings
-    .toArray()
-    .map((n) => Number((n.tagName ?? "h6").replace("h", "")))
-    .filter((v) => !Number.isNaN(v));
-  const headingJumps = headingLevels.filter((v, i) => i > 0 && v - headingLevels[i - 1] > 1).length;
+  const headingLevels = headings.toArray().map((node) => ({ level: Number(node.tagName.slice(1)), text: $(node).text().replace(/\s+/g, " ").trim().slice(0, 100) }));
+  const jumps = headingLevels.flatMap(({ level, text }, i) => (i > 0 && level - headingLevels[i - 1].level > 1 ? [`H${headingLevels[i - 1].level} to H${level}: ${text}`] : []));
 
   const paragraphLens = $("p")
     .toArray()
@@ -184,8 +234,8 @@ function buildChecks(crawl: CrawlArtifacts): CheckResult[] {
       "meta",
       "Title length optimized",
       `Title length is ${title.length} characters.`,
-      "Keep title between 50 and 60 characters.",
-      title.length >= 50 && title.length <= 60 ? 0 : 4,
+      "Keep title between 35 and 60 characters.",
+      title.length >= 35 && title.length <= 60 ? 0 : 4,
       [String(title.length)],
     ),
   );
@@ -208,8 +258,8 @@ function buildChecks(crawl: CrawlArtifacts): CheckResult[] {
       "meta",
       "Meta description length optimized",
       `Meta description length is ${metaDescription.length}.`,
-      "Target 140-160 characters for best SERP display.",
-      metaDescription.length >= 140 && metaDescription.length <= 160 ? 0 : 3,
+      "Target 70-160 characters so Google can show all of it.",
+      metaDescription.length >= 70 && metaDescription.length <= 160 ? 0 : 3,
       [String(metaDescription.length)],
     ),
   );
@@ -233,6 +283,7 @@ function buildChecks(crawl: CrawlArtifacts): CheckResult[] {
       `H1 count is ${h1s.length}.`,
       "Use exactly one H1 for clarity.",
       h1s.length === 1 ? 0 : 4,
+      h1s.length > 1 ? some(h1s.toArray().map((node) => $(node).text().replace(/\s+/g, " ").trim())) : undefined,
     ),
   );
 
@@ -241,9 +292,10 @@ function buildChecks(crawl: CrawlArtifacts): CheckResult[] {
       "heading_hierarchy",
       "content",
       "Heading hierarchy is logical",
-      headingJumps === 0 ? "No heading level jumps found." : `Detected ${headingJumps} heading jumps.`,
+      jumps.length === 0 ? "No heading level jumps found." : `Skipped a level ${jumps.length} ${jumps.length === 1 ? "time" : "times"}.`,
       "Avoid skipping heading levels (e.g., H2 to H4).",
-      headingJumps === 0 ? 0 : 3,
+      jumps.length === 0 ? 0 : 3,
+      some(jumps),
     ),
   );
 
@@ -270,15 +322,55 @@ function buildChecks(crawl: CrawlArtifacts): CheckResult[] {
     ),
   );
 
+  const canonicalAway = canonicalUrl && !samePage(canonicalUrl, crawl.url) ? canonicalUrl : undefined;
+  const canonicalOffSite = canonicalAway && host(canonicalAway) !== host(crawl.url);
   checks.push(
     check(
-      "meta_robots",
+      "canonical_target",
       "technical",
-      "Robots meta tag present",
-      robotsTag ? `Meta robots: ${robotsTag}` : "Meta robots is missing.",
-      "Add a robots directive (e.g., index,follow).",
-      robotsTag ? 0 : 2,
-      robotsTag ? [robotsTag] : undefined,
+      "Canonical points to this page",
+      !canonical ? "No canonical to evaluate."
+        : !canonicalUrl ? "The canonical address isn't valid."
+          : canonicalOffSite ? "The canonical points to another website, so Google may list that site instead."
+            : canonicalAway ? "The canonical points to another page on this site." : "The canonical points here.",
+      "Point the canonical at this page's own address, unless it is a copy.",
+      !canonical || (canonicalUrl && !canonicalAway) ? 0 : canonicalOffSite || !canonicalUrl ? 8 : 3,
+      canonicalAway ? [canonicalAway] : undefined,
+    ),
+  );
+
+  checks.push(
+    check(
+      "indexable",
+      "technical",
+      "Page can appear in search",
+      noindex ? "This page tells search engines not to list it." : "Nothing on the page keeps it out of search.",
+      "Remove noindex if people should find this page in search.",
+      noindex ? 20 : 0,
+      noindex ? some([...$('meta[name="robots" i], meta[name="googlebot" i]').toArray().map((node) => $.html(node)), ...(crawl.robotsHeader ? [`X-Robots-Tag: ${crawl.robotsHeader}`] : [])]) : undefined,
+    ),
+  );
+
+  checks.push(
+    check(
+      "crawlable",
+      "technical",
+      "Google may read the page",
+      mayRead("Googlebot", path) ? "robots.txt lets Google in." : "robots.txt blocks Google from this page.",
+      "Allow this address for Googlebot in robots.txt.",
+      mayRead("Googlebot", path) ? 0 : 20,
+    ),
+  );
+
+  checks.push(
+    check(
+      "ai_crawlers",
+      "technical",
+      "AI search may read the page",
+      blockedAi.length ? `robots.txt blocks ${blockedAi.map(([, name]) => name).join(", ")}.` : "ChatGPT, Claude and Perplexity may read this page.",
+      "Allow AI search crawlers in robots.txt if you want AI answers to quote you.",
+      blockedAi.length ? 2 : 0,
+      blockedAi.map(([agent]) => agent),
     ),
   );
 
@@ -377,10 +469,10 @@ function buildChecks(crawl: CrawlArtifacts): CheckResult[] {
       "images_alt",
       "accessibility",
       "Image alt text coverage",
-      imageAltMissing === 0 ? "All images have alt text." : `${imageAltMissing} images are missing alt text.`,
-      "Provide meaningful alt text for all informative images.",
-      imageAltMissing === 0 ? 0 : imageAltMissing >= 3 ? 6 : 3,
-      [String(imageAltMissing)],
+      withoutAlt.length === 0 ? "No image is missing alt text." : `${withoutAlt.length} ${withoutAlt.length === 1 ? "image has" : "images have"} no alt text.`,
+      "Describe each image in its alt text. Use alt=\"\" for decoration.",
+      withoutAlt.length === 0 ? 0 : withoutAlt.length >= 3 ? 6 : 3,
+      some(withoutAlt.map(source)),
     ),
   );
 
@@ -388,11 +480,11 @@ function buildChecks(crawl: CrawlArtifacts): CheckResult[] {
     check(
       "images_lazy",
       "performance",
-      "Images use lazy loading",
-      lazyMissing === 0 ? "All images marked lazy." : `${lazyMissing} images missing loading=lazy.`,
-      "Enable lazy loading for below-the-fold images.",
-      lazyMissing === 0 ? 0 : lazyMissing >= 3 ? 4 : 2,
-      [String(lazyMissing)],
+      "Images below the fold load lazily",
+      eager.length === 0 ? "Images further down load when needed." : `${eager.length} ${eager.length === 1 ? "image" : "images"} further down ${eager.length === 1 ? "loads" : "load"} right away.`,
+      "Add loading=\"lazy\" to images below the first screen.",
+      eager.length === 0 ? 0 : eager.length >= 3 ? 4 : 2,
+      some(eager.map(source)),
     ),
   );
 
@@ -434,10 +526,10 @@ function buildChecks(crawl: CrawlArtifacts): CheckResult[] {
     check(
       "robots_txt",
       "technical",
-      "robots.txt reachable",
-      crawl.robotsReachable ? "robots.txt is reachable." : "robots.txt not reachable.",
+      "robots.txt found",
+      crawl.site.robotsTxt !== undefined ? "robots.txt found." : "No robots.txt found.",
       "Publish a robots.txt file at site root.",
-      crawl.robotsReachable ? 0 : 2,
+      crawl.site.robotsTxt !== undefined ? 0 : 2,
     ),
   );
 
@@ -445,10 +537,10 @@ function buildChecks(crawl: CrawlArtifacts): CheckResult[] {
     check(
       "sitemap_xml",
       "technical",
-      "sitemap.xml reachable",
-      crawl.sitemapReachable ? "sitemap.xml is reachable." : "sitemap.xml not reachable.",
-      "Publish a valid XML sitemap at site root.",
-      crawl.sitemapReachable ? 0 : 2,
+      "XML sitemap found",
+      crawl.site.sitemapUrl ? `Sitemap found: ${crawl.site.sitemapUrl}` : "No sitemap found.",
+      "Publish an XML sitemap and link to it from robots.txt.",
+      crawl.site.sitemapUrl ? 0 : 2,
     ),
   );
 
@@ -457,9 +549,9 @@ function buildChecks(crawl: CrawlArtifacts): CheckResult[] {
       "https",
       "technical",
       "Site uses HTTPS",
-      crawl.normalizedUrl.startsWith("https://") ? "HTTPS detected." : "Page is not served over HTTPS.",
+      crawl.url.startsWith("https://") ? "HTTPS detected." : "Page is not served over HTTPS.",
       "Use HTTPS across all pages.",
-      crawl.normalizedUrl.startsWith("https://") ? 0 : 10,
+      crawl.url.startsWith("https://") ? 0 : 10,
     ),
   );
 
@@ -479,9 +571,9 @@ function buildChecks(crawl: CrawlArtifacts): CheckResult[] {
       "url_length",
       "technical",
       "URL length is concise",
-      `URL length is ${crawl.normalizedUrl.length} characters.`,
+      `URL length is ${crawl.url.length} characters.`,
       "Keep URLs shorter than 115 characters where possible.",
-      crawl.normalizedUrl.length <= 115 ? 0 : 2,
+      crawl.url.length <= 115 ? 0 : 2,
     ),
   );
 
@@ -490,9 +582,9 @@ function buildChecks(crawl: CrawlArtifacts): CheckResult[] {
       "query_params",
       "technical",
       "URL query complexity",
-      new URL(crawl.normalizedUrl).search ? "Query parameters detected." : "No query params detected.",
+      new URL(crawl.url).search ? "Query parameters detected." : "No query params detected.",
       "Minimize unnecessary URL query parameters for indexable pages.",
-      new URL(crawl.normalizedUrl).search ? 1 : 0,
+      new URL(crawl.url).search ? 1 : 0,
     ),
   );
 
@@ -501,10 +593,10 @@ function buildChecks(crawl: CrawlArtifacts): CheckResult[] {
       "word_count",
       "content",
       "Content depth",
-      `Estimated word count: ${words.length}.`,
+      `Estimated word count: ${words}.`,
       "Aim for sufficient depth and topical completeness.",
-      words.length >= 300 ? 0 : words.length < 120 ? 6 : 3,
-      [String(words.length)],
+      words >= 300 ? 0 : words < 120 ? 6 : 3,
+      [String(words)],
     ),
   );
 
@@ -523,7 +615,7 @@ function buildChecks(crawl: CrawlArtifacts): CheckResult[] {
     check(
       "response_status",
       "technical",
-      "HTTP response status healthy",
+      "Page answers normally",
       `Status code: ${crawl.statusCode}.`,
       "Ensure pages return 200 status for indexable URLs.",
       crawl.statusCode === 200 ? 0 : 8,
@@ -542,61 +634,19 @@ function buildChecks(crawl: CrawlArtifacts): CheckResult[] {
     ),
   );
 
-  if (crawl.psi) {
-    const { lcp, cls, inp, fcp, ttfb } = crawl.psi;
-
+  // [key, name, unit, good up to, poor above, points when slow, points when poor]
+  for (const [key, name, unit, good, poor, slow, bad] of VITALS) {
+    const value = crawl.psi?.[key];
+    // No data isn't a fault, so there is nothing to check
+    if (value === undefined) continue;
     checks.push(
       check(
-        "vitals_lcp",
+        `vitals_${key}`,
         "performance",
-        "LCP performance",
-        `LCP: ${lcp?.toFixed(2) ?? "n/a"}s`,
-        "Target LCP under 2.5s.",
-        typeof lcp === "number" ? (lcp <= 2.5 ? 0 : lcp <= 4 ? 3 : 7) : 1,
-      ),
-    );
-
-    checks.push(
-      check(
-        "vitals_cls",
-        "performance",
-        "CLS stability",
-        `CLS: ${typeof cls === "number" ? cls.toFixed(3) : "n/a"}`,
-        "Keep CLS under 0.1.",
-        typeof cls === "number" ? (cls <= 0.1 ? 0 : cls <= 0.25 ? 3 : 6) : 1,
-      ),
-    );
-
-    checks.push(
-      check(
-        "vitals_inp",
-        "performance",
-        "INP responsiveness",
-        `INP: ${inp?.toFixed(2) ?? "n/a"}s`,
-        "Keep INP under 0.2s.",
-        typeof inp === "number" ? (inp <= 0.2 ? 0 : inp <= 0.5 ? 2 : 5) : 1,
-      ),
-    );
-
-    checks.push(
-      check(
-        "vitals_fcp",
-        "performance",
-        "FCP speed",
-        `FCP: ${fcp?.toFixed(2) ?? "n/a"}s`,
-        "Keep FCP under 1.8s.",
-        typeof fcp === "number" ? (fcp <= 1.8 ? 0 : fcp <= 3 ? 2 : 4) : 1,
-      ),
-    );
-
-    checks.push(
-      check(
-        "vitals_ttfb",
-        "performance",
-        "TTFB speed",
-        `TTFB: ${ttfb?.toFixed(2) ?? "n/a"}s`,
-        "Keep TTFB under 0.8s.",
-        typeof ttfb === "number" ? (ttfb <= 0.8 ? 0 : ttfb <= 1.8 ? 2 : 4) : 1,
+        name,
+        `${key.toUpperCase()} on phones: ${value.toFixed(2)}${unit}`,
+        `Keep ${key.toUpperCase()} at ${good}${unit} or less.`,
+        value <= good ? 0 : value <= poor ? slow : bad,
       ),
     );
   }
@@ -624,29 +674,25 @@ function categoryScores(checks: CheckResult[]): Record<CheckCategory, number> {
   return result;
 }
 
+export function scoreChecks(checks: CheckResult[]) {
+  const summary = { critical: 0, warnings: 0, passed: 0 };
+  for (const { severity } of checks) summary[severity === "CRITICAL" ? "critical" : severity === "WARNING" ? "warnings" : "passed"] += 1;
+  return { overallScore: Math.max(0, 100 - checks.reduce((sum, { scoreImpact }) => sum + scoreImpact, 0)), summary };
+}
+
+/** Never throws: a page that can't be audited comes back as a FAILED report with the reason. */
 export async function runAudit(inputUrl: string, userId: string): Promise<AuditReport> {
   const scanId = randomUUID();
   try {
     const crawl = await crawlUrl(inputUrl);
     const checks = buildChecks(crawl);
-    const penalty = checks.reduce((sum, checkResult) => sum + checkResult.scoreImpact, 0);
-    const overallScore = Math.max(0, 100 - penalty);
-
-    const summary = checks.reduce(
-      (acc, current) => {
-        if (current.severity === "CRITICAL") acc.critical += 1;
-        else if (current.severity === "WARNING") acc.warnings += 1;
-        else acc.passed += 1;
-        return acc;
-      },
-      { critical: 0, warnings: 0, passed: 0 },
-    );
+    const { overallScore, summary } = scoreChecks(checks);
 
     return {
       scanId,
       userId,
       url: inputUrl,
-      normalizedUrl: crawl.normalizedUrl,
+      normalizedUrl: crawl.url,
       overallScore,
       completedAt: Date.now(),
       status: "COMPLETED",

@@ -7,7 +7,7 @@ const display = Funnel_Display({ variable: "--font-funnel-display", subsets: ["l
 const sans = Funnel_Sans({ variable: "--font-funnel-sans", subsets: ["latin"] });
 const mono = DM_Mono({ variable: "--font-dm-mono", subsets: ["latin"], weight: ["400", "500"] });
 
-const description = "Audit any public web page. My SEO runs 33 checks, shows what each problem costs and tells you what to change.";
+const description = "Audit any public web page. My SEO runs 36 checks, shows what each problem costs and tells you what to change.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),

@@ -15,6 +15,7 @@ bunx wrangler queues create my-seo-jobs-staging
 4. Staging also needs `STAGING_PASSWORD`. Visitors sign in to the test version with the name `staging` and this password.
 5. `CRON_SECRET` and `BILLING_RECONCILE_TOKEN` must be different random values, and `BETTER_AUTH_SECRET` a random one of 32 or more characters. Never reuse staging's in production.
 6. Limit the `production` environment to the `main` branch, with yourself as required reviewer.
+7. For Google searches on project pages, enable the Search Console API in the Google Cloud project and add the `webmasters.readonly` scope to its consent screen. Until Google verifies the app, only the test users you list can connect.
 
 Staging deploys after every merge to `main` that passes its checks, once the repository variable `STAGING_READY` is `true`. Production deploys only from the Deploy workflow's "Run workflow" button.
 
@@ -78,9 +79,10 @@ curl -X POST "$APP_URL/api/internal/billing/reconcile" \
 ## 5. Post-deploy Smoke Tests
 
 1. Run one real scan and confirm results render.
-2. Generate one report share link and one export artifact.
-3. Complete one live checkout flow and confirm entitlement update via webhook.
-4. Confirm no critical alerts from `/api/internal/ops/alerts/cron`.
+2. Generate one report share link, one download and one PDF.
+3. Add a project and confirm its site audit finishes. Write fixes with AI on one report.
+4. Complete one live checkout flow and confirm entitlement update via webhook.
+5. Confirm no critical alerts from `/api/internal/ops/alerts/cron`.
 
 ## 6. Rollback Triggers
 

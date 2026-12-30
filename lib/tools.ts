@@ -65,7 +65,7 @@ export const TOOL_CONFIG = {
   },
   "ai-suite": {
     title: "AI SEO Suite",
-    description: "Run AEO, GEO and PSEO insights from scan output.",
+    description: "Fixes written from your page, with scores for AI search.",
   },
 } as const;
 

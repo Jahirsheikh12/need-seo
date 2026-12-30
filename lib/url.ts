@@ -75,27 +75,25 @@ export async function assertSafeFetchUrl(url: string): Promise<void> {
   }
 }
 
-export async function fetchWithSafeRedirects(
+/** Follows redirects, checking every address on the way. `url` is the address that answered. */
+export async function safeFetch(
   input: string,
   init: RequestInit = {},
   maxRedirects = 5,
-): Promise<Response> {
+): Promise<{ response: Response; url: string }> {
   let current = input;
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
     await assertSafeFetchUrl(current);
     const response = await fetch(current, { ...init, redirect: "manual" });
-    if (!isRedirectStatus(response.status)) {
+    const location = isRedirectStatus(response.status) ? response.headers.get("location") : null;
+    if (!location) {
       if (response.url && response.url !== current) {
         await assertSafeFetchUrl(response.url);
       }
-      return response;
+      return { response, url: current };
     }
-
-    const location = response.headers.get("location");
-    if (!location) {
-      return response;
-    }
-
+    // Workers allow few open connections, so free this one
+    await response.body?.cancel().catch(() => {});
     current = new URL(location, current).toString();
   }
 
