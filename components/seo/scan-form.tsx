@@ -73,7 +73,7 @@ export function ScanForm({ defaultUrl = "", className, note }: { defaultUrl?: st
         </Button>
       </div>
       <p id={`${id}-note`} role={error ? "alert" : undefined} className={cn("mt-3 text-sm", error ? "font-medium text-destructive" : "text-muted-foreground", !error && !note && !pending && "hidden")}>
-        {error ?? (pending ? "This can take up to 20 seconds on a slow site." : note)}
+        {error ?? (pending ? "This can take up to a minute on a slow site." : note)}
       </p>
     </form>
   );

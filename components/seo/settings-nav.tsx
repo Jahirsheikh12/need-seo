@@ -4,12 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-const LINKS = [["/settings/account", "Account"], ["/settings/billing", "Plan and usage"], ["/settings/ai", "AI model"]] as const;
+const LINKS = [["/settings/account", "Account"], ["/settings/billing", "Plan and usage"], ["/settings/ai", "AI model"], ["/settings/brand", "Your brand"]] as const;
 
 export function SettingsNav() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Settings" className="mt-6 mb-10 flex gap-6 border-b">
+    <nav aria-label="Settings" className="mt-6 mb-10 flex gap-6 overflow-x-auto overflow-y-hidden border-b">
       {LINKS.map(([href, label]) => {
         const active = pathname === href;
         return (

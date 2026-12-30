@@ -9,13 +9,13 @@ import { Button } from "@/components/ui/button";
 import { requireAuthSession } from "@/lib/auth-session";
 import type { AsyncJobType } from "@/lib/contracts";
 import { PLAN_DISPLAY } from "@/lib/plans";
-import { listAsyncJobsByUser, listBulkJobsByUser, listCompareJobsByUser, listScansByUser } from "@/lib/store";
+import { listAsyncJobsByUser, listBulkJobsByUser, listCompareJobsByUser, listProjects, listScansByUser } from "@/lib/store";
 import { signedInUserContext } from "@/lib/user-context";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-const JOB_NAMES: Record<AsyncJobType, string> = { SCAN: "Audit", BULK_SCAN: "Bulk audit", COMPARE: "Page comparison", AI_SUITE: "AI search score" };
+const JOB_NAMES: Record<AsyncJobType, string> = { SCAN: "Audit", BULK_SCAN: "Bulk audit", COMPARE: "Page comparison", AI_SUITE: "AI search score", SITE_AUDIT: "Site audit" };
 
 const STATUS: Record<string, [label: string, tone: string]> = {
   QUEUED: ["Waiting", "text-muted-foreground"],
@@ -34,17 +34,19 @@ type Job = { id: string; title: string; detail: string; status: string; at: numb
 export default async function DashboardPage() {
   const session = await requireAuthSession("/dashboard");
   const { user, usage } = await signedInUserContext(session.userId);
-  const [scans, bulkJobs, compareJobs, asyncJobs] = await Promise.all([
+  const [scans, bulkJobs, compareJobs, asyncJobs, projects] = await Promise.all([
     listScansByUser(user.id),
     listBulkJobsByUser(user.id),
     listCompareJobsByUser(user.id),
     listAsyncJobsByUser(user.id),
+    listProjects(user.id),
   ]);
 
   // A finished background run is stored under the same id as its bulk or comparison record, so show it once.
   const jobs = new Map<string, Job>();
   for (const job of asyncJobs) {
-    jobs.set(job.id, { id: job.id, title: JOB_NAMES[job.type], detail: job.lastError ?? (job.attempts > 1 ? `Attempt ${job.attempts} of ${job.maxAttempts}` : "In the background"), status: job.status, at: job.createdAt });
+    const site = job.type === "SITE_AUDIT" ? projects.find(({ id }) => id === (JSON.parse(job.payloadJson) as { projectId: string }).projectId) : undefined;
+    jobs.set(job.id, { id: job.id, title: JOB_NAMES[job.type], detail: job.lastError ?? (job.attempts > 1 ? `Attempt ${job.attempts} of ${job.maxAttempts}` : site ? new URL(site.url).host : "In the background"), status: job.status, at: job.createdAt, href: site && `/projects/${site.id}` });
   }
   for (const job of bulkJobs) {
     jobs.set(job.id, { id: job.id, title: "Bulk audit", detail: `${job.summary.completed} of ${job.summary.total} pages finished`, status: job.status, at: job.createdAt });
@@ -67,6 +69,27 @@ export default async function DashboardPage() {
       <section aria-labelledby="usage">
         <h2 id="usage" className="text-2xl">Used this month</h2>
         <div className="mt-4"><UsageMeters usage={usage} plan={user.plan} /></div>
+      </section>
+
+      <section aria-labelledby="projects">
+        <h2 id="projects" className="text-2xl">Your sites</h2>
+        {projects.length ? (
+          <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+            {projects.map(({ id, url, latest }) => (
+              <li key={id}>
+                <Link href={`/projects/${id}`} className="flex items-center gap-4 rounded-2xl border bg-card p-4 transition-colors hover:bg-foreground/4">
+                  {latest ? <ScoreGauge score={latest.score} className="size-14 shrink-0 text-[0.45rem]" /> : <span aria-hidden className="size-14 shrink-0 rounded-full border-4 border-foreground/10" />}
+                  <span className="min-w-0"><span className="block truncate font-medium">{bare(url)}</span><span className="block text-[15px] text-muted-foreground">{latest ? `Checked ${when(latest.completedAt)}` : "No audit yet"}</span></span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="mt-4 flex flex-col items-start gap-4 rounded-2xl border bg-card p-6 sm:flex-row sm:items-center sm:justify-between">
+            <p>Audit a whole site: broken links, repeated titles and pages nothing links to.</p>
+            <Button asChild variant="outline"><Link href="/projects">Add a site</Link></Button>
+          </div>
+        )}
       </section>
 
       <section aria-labelledby="audits">
@@ -124,7 +147,7 @@ export default async function DashboardPage() {
                   <div className="min-w-0">
                     <p className="font-medium">{title}</p>
                     <p className="mt-0.5 text-[15px] break-words text-muted-foreground">{detail}</p>
-                    {href ? <Link href={href} className="inline-flex min-h-11 items-center text-[15px] text-primary underline underline-offset-4">Open the best page&apos;s report</Link> : null}
+                    {href ? <Link href={href} className="inline-flex min-h-11 items-center text-[15px] text-primary underline underline-offset-4">{href.startsWith("/projects") ? "Open the project" : "Open the best page's report"}</Link> : null}
                   </div>
                   <div className="shrink-0 text-right text-[15px]">
                     <p className={cn("font-medium", tone)}>{label}</p>

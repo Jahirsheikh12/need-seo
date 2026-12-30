@@ -9,6 +9,11 @@ export const PLAN_LIMITS: Record<
     aiCreditsPerMonth: number;
     bulkMaxUrls: number;
     compareMaxUrls: number;
+    projects: number;
+    siteAuditsPerMonth: number;
+    siteMaxPages: number;
+    /** Weekly checks with email alerts, and your own brand on reports. */
+    paidExtras: boolean;
   }
 > = {
   FREE: {
@@ -17,6 +22,10 @@ export const PLAN_LIMITS: Record<
     aiCreditsPerMonth: 2,
     bulkMaxUrls: 3,
     compareMaxUrls: 2,
+    projects: 1,
+    siteAuditsPerMonth: 2,
+    siteMaxPages: 10,
+    paidExtras: false,
   },
   PRO: {
     scansPerMonth: 9999,
@@ -24,6 +33,10 @@ export const PLAN_LIMITS: Record<
     aiCreditsPerMonth: 50,
     bulkMaxUrls: 10,
     compareMaxUrls: 5,
+    projects: 10,
+    siteAuditsPerMonth: 100,
+    siteMaxPages: 100,
+    paidExtras: true,
   },
   AI: {
     scansPerMonth: 9999,
@@ -31,6 +44,10 @@ export const PLAN_LIMITS: Record<
     aiCreditsPerMonth: 500,
     bulkMaxUrls: 10,
     compareMaxUrls: 5,
+    projects: 25,
+    siteAuditsPerMonth: 250,
+    siteMaxPages: 250,
+    paidExtras: true,
   },
 };
 
@@ -38,17 +55,17 @@ export const PLAN_DISPLAY: Record<PlanTier, { name: string; price: string; descr
   FREE: {
     name: "Free",
     price: "$0",
-    description: "Try core SEO auditing with limited monthly usage.",
+    description: "Audit a few pages and one small site.",
   },
   PRO: {
     name: "Pro",
     price: "$19/mo",
-    description: "Unlimited scans plus full productivity tools.",
+    description: "Whole-site audits, weekly checks and your own brand on reports.",
   },
   AI: {
     name: "AI Suite",
     price: "$49/mo",
-    description: "Everything in Pro plus AI optimization insights.",
+    description: "Everything in Pro, with bigger sites and ten times the AI credits.",
   },
 };
 

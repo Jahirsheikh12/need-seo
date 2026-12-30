@@ -5,7 +5,7 @@ import { beginIdempotentRequest, commitIdempotentRequest } from "@/lib/idempoten
 import { recordOpsEvent } from "@/lib/observability";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
-import { generateAiSuite } from "@/lib/ai/engine";
+import { AI_NOT_SET_UP, generateAiSuite } from "@/lib/ai/engine";
 import { getAiResult, getOrCreateUser, getScan, getUsage, reserveUsage, saveAiResult } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
@@ -49,7 +49,8 @@ export async function POST(request: NextRequest) {
   const user = await getOrCreateUser(userId);
 
   const existing = await getAiResult(body.scanId);
-  if (existing) {
+  // Scores from before the AI wrote fixes are made again
+  if (existing?.fixes) {
     await recordOpsEvent({ route, event: "ai_suite_cache_hit", userId, metadata: { scanId: body.scanId } });
     const response = NextResponse.json({ result: existing, cached: true, usage: await getUsage(userId) });
     applyRateLimitHeaders(response, rateGate.headers);
@@ -119,7 +120,13 @@ export async function POST(request: NextRequest) {
     await saveAiResult(result, userId);
   } catch (error) {
     await reservation.refund();
-    throw error;
+    const message = error instanceof Error ? error.message : "Unknown error";
+    await recordOpsEvent({ route, event: "ai_suite_failed", level: "error", userId, metadata: { scanId: body.scanId, message } });
+    const reason = message === AI_NOT_SET_UP ? message : "The AI didn't answer, so this didn't use a credit. Try again in a minute.";
+    const failed = NextResponse.json({ error: reason }, { status: message === AI_NOT_SET_UP ? 503 : 502 });
+    applyRateLimitHeaders(failed, rateGate.headers);
+    setAnonymousIdentityCookie(failed, identity);
+    return failed;
   }
 
   const payload = { result, usage, cached: false };

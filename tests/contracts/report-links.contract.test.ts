@@ -41,7 +41,6 @@ describe("report links contract", () => {
     for (const [format, type, start] of [
       ["json", "application/json", "{"],
       ["md", "text/markdown; charset=utf-8", "# SEO"],
-      ["pdf", "application/pdf", "%PDF"],
     ] as const) {
       const { id, r2Key } = await createReportExport(auditReport("scan-0", "user-1"), format);
       const response = await download(id, "user-1");

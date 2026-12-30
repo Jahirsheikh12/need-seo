@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { runNextJob } from "@/lib/async-jobs";
+import { enqueueDueProjects, runNextJob } from "@/lib/async-jobs";
 import { now } from "@/lib/core/time";
 import { env } from "@/lib/env";
 import { extractBearerOrHeaderToken } from "@/lib/internal-auth";
@@ -31,13 +31,16 @@ export async function GET(request: NextRequest) {
   const limitParam = Number.parseInt(request.nextUrl.searchParams.get("limit") ?? "10", 10);
   const limit = jobId ? 1 : Number.isFinite(limitParam) ? Math.min(Math.max(limitParam, 1), 50) : 10;
 
+  const weeklyChecks = jobId ? 0 : await enqueueDueProjects();
   const counts = { processed: 0, completed: 0, retried: 0, failed: 0 };
-  while (counts.processed < limit) {
+  // A site audit can take 5 minutes, and Cloudflare stops a timed run after 15
+  const stopAt = now() + 5 * 60_000;
+  while (counts.processed < limit && now() < stopAt) {
     const outcome = await runNextJob(route, jobId);
     if (!outcome) break;
     counts.processed += 1;
     counts[outcome] += 1;
   }
 
-  return NextResponse.json({ ok: true, ...counts, triggeredAt: now() });
+  return NextResponse.json({ ok: true, ...counts, weeklyChecks, triggeredAt: now() });
 }

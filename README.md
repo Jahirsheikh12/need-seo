@@ -4,12 +4,15 @@ Production-focused SEO platform scaffold built with Next.js App Router.
 
 ## Implemented Modules
 
-- Single URL SEO audit engine with 27+ checks and weighted scoring
+- Page audits with 36 weighted checks that list the exact items to fix
+- Projects: whole-site audits, score history, before and after, weekly checks with email alerts on paid plans
+- Google searches for a project, from Search Console
+- Checks whether AI answers mention a brand (`lib/ai/engine.ts`)
 - Bulk scan and compare APIs
-- AI Suite API (AEO/GEO/PSEO + fallback model)
+- AI Suite API: AEO/GEO/PSEO scores and written fixes. A failed run gives the credit back
 - Better Auth sign-up/sign-in flows with session-aware navigation
 - Pricing and entitlement layer (mock checkout + Dodo webhook consumer)
-- Shareable reports and report downloads
+- Shareable reports, Markdown and JSON downloads, and a print page for PDFs, with the user's own brand on paid plans
 - Utility tool workspace for all planned tool routes
 - Security headers and API rate limiting middleware
 - Postgres schema and migrations (`/drizzle`)
@@ -117,29 +120,33 @@ Internal endpoint:
 - `/` scanner landing page
 - `/results/[scanId]`
 - `/dashboard`
+- `/projects`, `/projects/[projectId]`
+- `/print/[scanId]`
+- `/robots.txt`, `/sitemap.xml`
 - `/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password`
 - `/pricing`, `/privacy`, `/terms`
-- `/settings/account`, `/settings/billing`
+- `/settings/account`, `/settings/billing`, `/settings/ai`, `/settings/brand`
 - `/share/[token]`
 - `/bulk`, `/compare`, `/schema`, `/serp`, `/vitals`, `/robots-txt`, `/open-graph`, `/meta-tags`, `/hreflang`, `/keyword-density`, `/redirects`, `/sitemap-generator`, `/disavow-generator`, `/word-counter`, `/utm-builder`, `/seo-checklist`, `/ai-suite`
-- `/dashboard` now includes per-user AI provider/model settings that override the env default for authenticated users.
+- `/settings/ai` has per-user AI provider/model settings that override the env default for authenticated users.
 
 ## Important Notes
 
 - Billing checkout uses mock mode by default, and live Dodo checkout when `BILLING_MODE` is not `mock` and Dodo keys are configured.
 - AI Suite uses the Vercel AI SDK. Set `AI_PROVIDER=openai` for direct OpenAI usage or `AI_PROVIDER=openrouter` to use OpenRouter models, including free-tier models such as `google/gemma-3-4b-it:free`.
-- `/dashboard` and `/settings/*` require a valid Better Auth session.
+- `/dashboard`, `/projects` and `/settings/*` require a valid Better Auth session.
 - All data, sign-ins included, is stored in the Postgres database at `DATABASE_URL`. Production requires it.
 - Report downloads are stored in the private R2 bucket bound as `FILES` in `wrangler.jsonc`, and served by the app after it checks who owns them. `bun dev` uses a local copy of the bucket, so it needs no keys.
+- Google searches on project pages need `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, the Search Console API enabled, and the `webmasters.readonly` scope on the consent screen. Google must verify the app before the public can connect.
 - `OPS_ALERT_WEBHOOK_URL` is optional and is only used by `/api/internal/ops/alerts/cron` to post health alerts to Slack, Discord, PagerDuty, or another webhook receiver.
 
 ## Background and timed jobs
 
 - `worker.mjs` is the Cloudflare entry point. It passes web requests to the app, and calls the internal routes for queue messages and schedules.
 - A background job starts right away through the `my-seo-jobs` queue. The 5-minute schedule picks up anything the queue missed.
-- Every 5 minutes: `/api/internal/jobs/process`. Every 10 minutes: `/api/internal/ops/alerts/cron`. Every 6 hours: `/api/internal/billing/reconcile/cron`.
+- Every 5 minutes: `/api/internal/jobs/process`, which also starts the weekly site checks that are due. Every 10 minutes: `/api/internal/ops/alerts/cron`. Every 6 hours: `/api/internal/billing/reconcile/cron`.
 - Schedules live in `wrangler.jsonc`. The routes need `CRON_SECRET`, which must differ from `BILLING_RECONCILE_TOKEN`.
-- `bun dev` doesn't run jobs by itself; `bun run preview` runs the queue.
+- `bun dev` runs each job itself, 3 seconds after it is added. `bun run preview` runs the queue.
 
 ## Billing Reconciliation Runbook
 

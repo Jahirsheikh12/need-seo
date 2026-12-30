@@ -1,17 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, getTableColumns, inArray, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, inArray, isNotNull, lt, lte, or, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type {
   AISuiteResult,
   AsyncJobRecord,
   AuditReport,
+  Brand,
   BulkJobRecord,
   CompareJobRecord,
   ExportArtifact,
   IdempotencyRecord,
   OpsEvent,
+  Project,
   RateLimitAuditEvent,
   ShareTokenRecord,
+  SiteAudit,
   SubscriptionRecord,
   UserProfile,
   UsageState,
@@ -25,16 +28,19 @@ import {
   asyncJobs,
   authRateLimit,
   authSession,
+  authUser,
   authVerification,
   bulkJobs,
   compareJobs,
   exportArtifacts,
   idempotencyKeys,
   opsEvents,
+  projects,
   rateLimitEvents,
   rateLimits,
   scans,
   shareTokens,
+  siteAudits,
   subscriptions,
   usageCounters,
   users,
@@ -64,8 +70,12 @@ function incoming(table: PgTable) {
 const clamp = (value: number, max: number) => Math.min(Math.max(value, 1), max);
 
 function toUserProfile(row: typeof users.$inferSelect): UserProfile {
-  const { aiProvider, aiModel, ...user } = defined(row);
-  return { ...user, aiPreferences: normalizeUserAiPreferences({ provider: aiProvider, model: aiModel }) };
+  const { aiProvider, aiModel, brandName, brandColor, brandLogoType, ...user } = defined(row);
+  return {
+    ...user,
+    aiPreferences: normalizeUserAiPreferences({ provider: aiProvider, model: aiModel }),
+    brand: { name: brandName, color: brandColor, logoType: brandLogoType },
+  };
 }
 
 export async function getOrCreateUser(userId: string): Promise<UserProfile> {
@@ -104,6 +114,10 @@ export async function updateUserAiPreferences(
   return updateUser(userId, { aiProvider: provider, aiModel: model ?? null });
 }
 
+export async function updateUserBrand(userId: string, brand: Brand): Promise<UserProfile> {
+  return updateUser(userId, { brandName: brand.name ?? null, brandColor: brand.color ?? null, brandLogoType: brand.logoType ?? null });
+}
+
 export async function listUsers(): Promise<UserProfile[]> {
   const db = await getDb();
   return (await db.select().from(users)).map(toUserProfile);
@@ -122,8 +136,8 @@ export async function claimVisitorData(visitorId: string, userId: string): Promi
   });
 }
 
-const USAGE_COLUMN = { scan: "scans", bulk: "bulkRuns", ai: "aiCredits" } as const;
-const PLAN_LIMIT_KEY = { scan: "scansPerMonth", bulk: "bulkRunsPerMonth", ai: "aiCreditsPerMonth" } as const;
+const USAGE_COLUMN = { scan: "scans", bulk: "bulkRuns", ai: "aiCredits", site: "siteAudits" } as const;
+const PLAN_LIMIT_KEY = { scan: "scansPerMonth", bulk: "bulkRunsPerMonth", ai: "aiCreditsPerMonth", site: "siteAuditsPerMonth" } as const;
 
 function toUsageState(user: UserProfile, periodKey: string, row?: typeof usageCounters.$inferSelect): UsageState {
   return {
@@ -132,6 +146,7 @@ function toUsageState(user: UserProfile, periodKey: string, row?: typeof usageCo
     scansUsedThisMonth: row?.scans ?? 0,
     bulkRunsUsedThisMonth: row?.bulkRuns ?? 0,
     aiCreditsUsedThisMonth: row?.aiCredits ?? 0,
+    siteAuditsUsedThisMonth: row?.siteAudits ?? 0,
     periodKey,
   };
 }
@@ -192,11 +207,15 @@ export async function refundUsage(userId: string, feature: UsageFeature, periodK
     .where(and(eq(usageCounters.userId, userId), eq(usageCounters.periodKey, periodKey)));
 }
 
+// Failed audits hold whatever was typed. Very long addresses don't fit in an index.
+const historyColumns = ({ status, normalizedUrl, overallScore }: AuditReport) =>
+  status !== "FAILED" && normalizedUrl.length <= 2_000 ? { url: normalizedUrl, score: overallScore } : {};
+
 export async function saveScan(report: AuditReport): Promise<void> {
   const db = await getDb();
   await db
     .insert(scans)
-    .values({ id: report.scanId, userId: report.userId, completedAt: report.completedAt, report });
+    .values({ id: report.scanId, userId: report.userId, completedAt: report.completedAt, report, ...historyColumns(report) });
 }
 
 // The row says who owns a report: the copy inside the report is from when it was made
@@ -216,6 +235,20 @@ export async function listScansByUser(userId: string): Promise<AuditReport[]> {
     .where(eq(scans.userId, userId))
     .orderBy(desc(scans.completedAt));
   return rows.map((row) => ({ ...row.report, userId: row.userId }));
+}
+
+export type HistoryPoint = { id: string; score: number; completedAt: number };
+
+/** A page's last 20 scores, oldest first. */
+export async function listPageHistory(userId: string, url: string): Promise<HistoryPoint[]> {
+  const db = await getDb();
+  const rows = await db
+    .select({ id: scans.id, score: scans.score, completedAt: scans.completedAt })
+    .from(scans)
+    .where(and(eq(scans.userId, userId), eq(scans.url, url), isNotNull(scans.score)))
+    .orderBy(desc(scans.completedAt))
+    .limit(20);
+  return rows.map((row) => ({ ...row, score: row.score! })).reverse();
 }
 
 export async function saveBulkJob(job: BulkJobRecord): Promise<void> {
@@ -305,6 +338,101 @@ export async function listAsyncJobs(limit = 500): Promise<AsyncJobRecord[]> {
   const db = await getDb();
   const rows = await db.select().from(asyncJobs).orderBy(desc(asyncJobs.updatedAt)).limit(clamp(limit, 2000));
   return rows.map(defined);
+}
+
+/** The confirmed address of an account. Visitors have none. */
+export async function getEmail(userId: string): Promise<string | undefined> {
+  const db = await getDb();
+  const [row] = await db.select({ email: authUser.email }).from(authUser).where(eq(authUser.id, userId));
+  return row?.email;
+}
+
+/** Says why when the plan has no room or the site is already there. */
+export async function createProject(userId: string, url: string): Promise<{ project: Project } | { error: string }> {
+  const db = await getDb();
+  const { plan } = await getOrCreateUser(userId);
+  const limits = PLAN_LIMITS[plan];
+  // ponytail: two requests at the same instant can go one over; lock the user row if that ever matters
+  const [{ total }] = await db.select({ total: count() }).from(projects).where(eq(projects.userId, userId));
+  if (total >= limits.projects) return { error: `Your plan covers ${limits.projects} ${limits.projects === 1 ? "project" : "projects"}. Delete one or change your plan.` };
+  const timestamp = now();
+  const [row] = await db
+    .insert(projects)
+    .values({ id: randomUUID(), userId, url, weekly: limits.paidExtras, nextCheckAt: timestamp + WEEK_MS, createdAt: timestamp })
+    .onConflictDoNothing()
+    .returning();
+  return row ? { project: defined(row) } : { error: "You already have a project for this site." };
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60_000;
+
+export async function getProject(projectId: string): Promise<Project | undefined> {
+  const db = await getDb();
+  const [row] = await db.select().from(projects).where(eq(projects.id, projectId));
+  return row && defined(row);
+}
+
+export async function updateProject(projectId: string, values: Partial<Pick<Project, "weekly" | "nextCheckAt" | "jobId" | "aiAnswers">>): Promise<void> {
+  const db = await getDb();
+  await db.update(projects).set(values).where(eq(projects.id, projectId));
+}
+
+export async function deleteProject(projectId: string): Promise<void> {
+  const db = await getDb();
+  await db.delete(projects).where(eq(projects.id, projectId));
+}
+
+/** A user's projects with their latest score. */
+export async function listProjects(userId: string): Promise<(Project & { latest?: HistoryPoint })[]> {
+  const db = await getDb();
+  const rows = await db.select().from(projects).where(eq(projects.userId, userId)).orderBy(asc(projects.createdAt));
+  const latest = await db
+    .selectDistinctOn([siteAudits.projectId], { projectId: siteAudits.projectId, id: siteAudits.id, score: siteAudits.score, completedAt: siteAudits.completedAt })
+    .from(siteAudits)
+    .innerJoin(projects, eq(projects.id, siteAudits.projectId))
+    .where(eq(projects.userId, userId))
+    .orderBy(siteAudits.projectId, desc(siteAudits.completedAt));
+  return rows.map((row) => ({ ...defined(row), latest: latest.find(({ projectId }) => projectId === row.id) }));
+}
+
+/** Takes the projects whose weekly check is due and moves them to next week, so no check is queued twice. */
+export async function claimDueProjects(): Promise<Project[]> {
+  const db = await getDb();
+  const timestamp = now();
+  const paying = (Object.keys(PLAN_LIMITS) as UserProfile["plan"][]).filter((plan) => PLAN_LIMITS[plan].paidExtras);
+  const due = db
+    .select({ id: projects.id })
+    .from(projects)
+    .innerJoin(users, eq(users.id, projects.userId))
+    .where(and(projects.weekly, lte(projects.nextCheckAt, timestamp), inArray(users.plan, paying)))
+    .orderBy(asc(projects.nextCheckAt))
+    .limit(50)
+    .for("update", { of: projects, skipLocked: true });
+  const rows = await db.update(projects).set({ nextCheckAt: timestamp + WEEK_MS }).where(inArray(projects.id, due)).returning();
+  return rows.map(defined);
+}
+
+export async function saveSiteAudit(audit: SiteAudit): Promise<void> {
+  const db = await getDb();
+  await db.insert(siteAudits).values(audit).onConflictDoNothing();
+}
+
+/** The latest site audits, newest first. */
+export async function listSiteAudits(projectId: string, limit: number): Promise<SiteAudit[]> {
+  const db = await getDb();
+  return db.select().from(siteAudits).where(eq(siteAudits.projectId, projectId)).orderBy(desc(siteAudits.completedAt)).limit(limit);
+}
+
+/** Up to half a year of weekly scores, oldest first. */
+export async function listSiteHistory(projectId: string): Promise<HistoryPoint[]> {
+  const db = await getDb();
+  const rows = await db
+    .select({ id: siteAudits.id, score: siteAudits.score, completedAt: siteAudits.completedAt })
+    .from(siteAudits)
+    .where(eq(siteAudits.projectId, projectId))
+    .orderBy(desc(siteAudits.completedAt))
+    .limit(26);
+  return rows.reverse();
 }
 
 export async function saveAiResult(result: AISuiteResult, userId: string): Promise<void> {

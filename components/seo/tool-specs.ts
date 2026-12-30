@@ -83,10 +83,10 @@ export const TOOL_SPECS: Record<ToolSlug, ToolSpec> = {
     request: ({ url }) => ({ primary: url }),
   },
   "ai-suite": {
-    lead: "Score an audited page for AI answers, and get a list of what to improve.",
+    lead: "Get a new title, description, answers and schema for a page, written from what is on it.",
     fields: [{ name: "scan", label: "Audited page", kind: "scan" }],
-    action: "Score this page",
-    tip: "Fix the critical items in the audit first. They count here too.",
+    action: "Write the fixes",
+    tip: "The AI reads the page as it is now. Check its facts before you publish.",
     request: ({ scan }) => ({ primary: scan }),
   },
   schema: {
@@ -161,8 +161,8 @@ export const TOOL_SPECS: Record<ToolSlug, ToolSpec> = {
   "meta-tags": {
     lead: "Write the title, description, canonical and robots tags in one go.",
     fields: [
-      { name: "title", label: "Page title", ideal: [50, 60] },
-      { name: "description", label: "Description", kind: "prose", ideal: [140, 160] },
+      { name: "title", label: "Page title", ideal: [35, 60] },
+      { name: "description", label: "Description", kind: "prose", ideal: [70, 160] },
       { name: "canonical", label: "Canonical address", kind: "url", placeholder: "yoursite.com/page", hint: "The one address you want search engines to list." },
       { name: "robots", label: "Show in search", kind: "select", initial: "index,follow", options: [["index,follow", "Yes, and follow links"], ["index,nofollow", "Yes, but don't follow links"], ["noindex,follow", "No, but follow links"], ["noindex,nofollow", "No"]] },
     ],

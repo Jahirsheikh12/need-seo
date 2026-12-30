@@ -5,9 +5,9 @@ import { beginIdempotentRequest, commitIdempotentRequest } from "@/lib/idempoten
 import { recordOpsEvent } from "@/lib/observability";
 import { PLAN_LIMITS } from "@/lib/plans";
 import { applyRateLimitHeaders, createRateLimitExceededResponse, enforceRouteRateLimit } from "@/lib/rate-limit";
-import { runAudit } from "@/lib/seo/engine";
+import { COMPARE_FAILED, runCompare } from "@/lib/page-runs";
 import { resolveRequestIdentity, setAnonymousIdentityCookie } from "@/lib/request-identity";
-import { getOrCreateUser, saveCompareJob, saveScan } from "@/lib/store";
+import { getOrCreateUser } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { urls?: string[]; async?: boolean };
@@ -84,34 +84,9 @@ export async function POST(request: NextRequest) {
   await recordOpsEvent({ route, event: "compare_started", userId, metadata: { urls: targetUrls.length } });
 
   const jobId = randomUUID();
-  const settled = await Promise.allSettled(targetUrls.map((url) => runAudit(url, userId)));
-  const reports = settled
-    .filter((result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof runAudit>>> => result.status === "fulfilled")
-    .map((result) => result.value);
-  const failedUrls = settled
-    .map((result, index) => ({ result, url: targetUrls[index] }))
-    .filter((item) => item.result.status === "rejected")
-    .map((item) => item.url);
-
-  if (reports.length < 2) {
-    await saveCompareJob({
-      id: jobId,
-      userId,
-      urls: targetUrls,
-      scanIds: reports.map((report) => report.scanId),
-      status: "FAILED",
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    });
-
-    const failed = NextResponse.json(
-      {
-        error: "Unable to compare because fewer than 2 URLs were successfully scanned.",
-        jobId,
-        failedUrls,
-      },
-      { status: 422 },
-    );
+  const payload = await runCompare(jobId, userId, targetUrls);
+  if (payload.status === "FAILED") {
+    const failed = NextResponse.json({ error: COMPARE_FAILED, jobId, failedUrls: payload.failedUrls }, { status: 422 });
     applyRateLimitHeaders(failed, rateGate.headers);
     setAnonymousIdentityCookie(failed, identity);
     await recordOpsEvent({
@@ -119,48 +94,10 @@ export async function POST(request: NextRequest) {
       event: "compare_failed",
       level: "warn",
       userId,
-      metadata: { jobId, reason: "fewer_than_two_successes", failedUrls: failedUrls.length },
+      metadata: { jobId, reason: "fewer_than_two_successes", failedUrls: payload.failedUrls.length },
     });
     return failed;
   }
-
-  for (const report of reports) {
-    await saveScan(report);
-  }
-
-  const sorted = [...reports].sort((a, b) => b.overallScore - a.overallScore);
-  const compareStatus = failedUrls.length === 0 ? "COMPLETED" : "PARTIAL";
-
-  await saveCompareJob({
-    id: jobId,
-    userId,
-    urls: targetUrls,
-    scanIds: reports.map((report) => report.scanId),
-    status: compareStatus,
-    winnerScanId: sorted[0]?.scanId,
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-  });
-
-  const payload = {
-    jobId,
-    status: compareStatus,
-    failedUrls,
-    winner: sorted[0]
-      ? {
-          scanId: sorted[0].scanId,
-          url: sorted[0].normalizedUrl,
-          score: sorted[0].overallScore,
-        }
-      : null,
-    comparisons: reports.map((report) => ({
-      scanId: report.scanId,
-      url: report.normalizedUrl,
-      score: report.overallScore,
-      critical: report.summary.critical,
-      warnings: report.summary.warnings,
-    })),
-  };
 
   await commitIdempotentRequest({
     route,
@@ -177,7 +114,7 @@ export async function POST(request: NextRequest) {
     route,
     event: "compare_completed",
     userId,
-    metadata: { jobId, status: compareStatus, failedUrls: failedUrls.length },
+    metadata: { jobId, status: payload.status, failedUrls: payload.failedUrls.length },
   });
 
   applyRateLimitHeaders(response, rateGate.headers);

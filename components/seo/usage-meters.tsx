@@ -10,12 +10,13 @@ export function UsageMeters({ usage, plan }: { usage: UsageState; plan: PlanTier
   const limits = PLAN_LIMITS[plan];
   const rows = [
     ["Audits", usage.scansUsedThisMonth, limits.scansPerMonth],
+    ["Site audits", usage.siteAuditsUsedThisMonth, limits.siteAuditsPerMonth],
     ["Bulk runs", usage.bulkRunsUsedThisMonth, limits.bulkRunsPerMonth],
-    ["AI search scores", usage.aiCreditsUsedThisMonth, limits.aiCreditsPerMonth],
+    ["AI credits", usage.aiCreditsUsedThisMonth, limits.aiCreditsPerMonth],
   ] as const;
 
   return (
-    <dl className="grid gap-x-10 gap-y-5 rounded-2xl border bg-card p-6 sm:grid-cols-3 sm:p-7">
+    <dl className="grid gap-x-10 gap-y-5 rounded-2xl border bg-card p-6 sm:grid-cols-2 lg:grid-cols-4 sm:p-7">
       {rows.map(([label, used, limit]) => {
         const percent = limit >= UNLIMITED ? 0 : (used / limit) * 100;
         return (

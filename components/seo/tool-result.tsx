@@ -3,9 +3,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Copy, Download } from "lucide-react";
+import { AiFixes } from "@/components/seo/ai-fixes";
 import { Meter, scoreTone, ScoreGauge } from "@/components/seo/score";
 import { TOOL_SPECS } from "@/components/seo/tool-specs";
 import { Button } from "@/components/ui/button";
+import { downloadText, toCsv } from "@/lib/csv";
 import type { AISuiteResult } from "@/lib/contracts";
 import type { ToolSlug } from "@/lib/tools";
 import { cn } from "@/lib/utils";
@@ -128,7 +130,8 @@ function Readable({ slug, data, text }: { slug: ToolSlug; data: ResultData; text
             {result.recommendations.map((item) => <li key={item} className="pl-1">{item}</li>)}
           </ol>
         </div>
-        <p className="text-sm text-muted-foreground">{result.model === "heuristic-fallback" ? "Scored by rules, because no AI model answered." : `Scored by ${result.model}.`}</p>
+        {result.fixes ? <AiFixes fixes={result.fixes} /> : null}
+        <p className="text-sm text-muted-foreground">Written by {result.model}. Check the facts before you publish.</p>
       </div>
     );
   }
@@ -205,12 +208,18 @@ export function ToolResult({ slug, data }: { slug: ToolSlug; data: ResultData })
   }
 
   function download() {
-    const url = URL.createObjectURL(new Blob([text], { type: file?.mime ?? "application/json;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = slug === "robots-txt" ? "robots.txt" : slug === "sitemap-generator" ? "sitemap.xml" : `${slug}.${file?.ext ?? "json"}`;
-    link.click();
-    URL.revokeObjectURL(url);
+    if (slug === "bulk" || slug === "compare") {
+      const rows = (data.reports ?? data.comparisons ?? []) as { url: string; overallScore?: number; score?: number; critical?: number; warnings?: number; summary?: { critical: number; warnings: number } }[];
+      const failed = (data.failedUrls ?? []) as string[];
+      downloadText(`${slug}.csv`, toCsv([
+        ["Page", "Score", "Critical", "Warnings"],
+        ...rows.map((row) => [row.url, row.overallScore ?? row.score, row.summary?.critical ?? row.critical, row.summary?.warnings ?? row.warnings]),
+        ...failed.map((page) => [page, "Couldn't open"]),
+      ]), "text/csv;charset=utf-8");
+      return;
+    }
+    const name = slug === "robots-txt" ? "robots.txt" : slug === "sitemap-generator" ? "sitemap.xml" : `${slug}.${file?.ext ?? "json"}`;
+    downloadText(name, text, file?.mime ?? "application/json;charset=utf-8");
   }
 
   const code = <pre tabIndex={0} aria-label="Output" className="max-h-[30rem] overflow-auto rounded-lg bg-muted p-4 font-mono text-[13px] leading-relaxed">{text}</pre>;
@@ -221,7 +230,7 @@ export function ToolResult({ slug, data }: { slug: ToolSlug; data: ResultData })
         <h2 className="text-2xl">Result</h2>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={copy}>{copied === "yes" ? <Check className="text-good" /> : <Copy />}{copied === "yes" ? "Copied" : "Copy"}</Button>
-          <Button variant="outline" size="sm" onClick={download}><Download />Download</Button>
+          <Button variant="outline" size="sm" onClick={download}><Download />{slug === "bulk" || slug === "compare" ? "CSV" : "Download"}</Button>
         </div>
       </div>
       {copied === "no" ? <p role="alert" className="mb-4 text-sm text-destructive">Your browser blocked copying. Select the text and copy it instead.</p> : null}

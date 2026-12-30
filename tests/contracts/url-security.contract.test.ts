@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { assertSafeFetchUrl, fetchWithSafeRedirects, normalizeUrl } from "../../lib/url";
+import { assertSafeFetchUrl, safeFetch, normalizeUrl } from "../../lib/url";
 
 const originalFetch = globalThis.fetch;
 
@@ -44,8 +44,9 @@ describe("url security contracts", () => {
       return new Response("ok", { status: 200 });
     }) as typeof fetch;
 
-    const response = await fetchWithSafeRedirects("https://8.8.8.8/start");
+    const { response, url } = await safeFetch("https://8.8.8.8/start");
     expect(response.status).toBe(200);
+    expect(url).toBe("https://1.1.1.1/final");
     expect(calls.length).toBe(2);
     expect(calls.every((call) => call.redirect === "manual")).toBe(true);
   });
@@ -60,7 +61,7 @@ describe("url security contracts", () => {
       });
     }) as typeof fetch;
 
-    await expect(fetchWithSafeRedirects("https://8.8.8.8/start")).rejects.toThrow("Blocked hostname");
+    await expect(safeFetch("https://8.8.8.8/start")).rejects.toThrow("Blocked hostname");
     expect(calls).toBe(1);
   });
 });

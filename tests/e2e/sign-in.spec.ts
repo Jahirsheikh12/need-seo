@@ -24,7 +24,8 @@ test("asking for a reset link says the same whether or not the account exists", 
   await expect(page.getByRole("heading", { name: "Forgot your password?" })).toBeVisible();
   await page.getByPlaceholder("you@example.com").fill("nobody@example.com");
   await page.getByRole("button", { name: "Send reset link" }).click();
-  await expect(page.getByRole("status")).toContainText("If nobody@example.com has an account");
+  // Not by role: the development server's own badge is a status too
+  await expect(page.getByText("If nobody@example.com has an account")).toBeVisible();
 });
 
 test("a used or made-up reset link offers a new one", async ({ page }) => {
